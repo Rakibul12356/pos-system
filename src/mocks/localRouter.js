@@ -1,0 +1,895 @@
+import { db, delay, getUserFromAuth, persist, publicUser } from './db';
+import { todayDhaka, uid } from '@/lib/utils';
+
+function ok(data, status = 200) {
+  return { data, status };
+}
+
+function err(message, status = 400) {
+  const error = new Error(message);
+  error.response = { status, data: { message } };
+  throw error;
+}
+
+function requireUser(headers) {
+  const user = getUserFromAuth(headers?.Authorization || headers?.authorization);
+  if (!user) err('Unauthorized', 401);
+  return user;
+}
+
+function match(path, pattern) {
+  const pp = pattern.split('/').filter(Boolean);
+  const sp = path.split('/').filter(Boolean);
+  if (pp.length !== sp.length) return null;
+  const params = {};
+  for (let i = 0; i < pp.length; i += 1) {
+    if (pp[i].startsWith(':')) params[pp[i].slice(1)] = decodeURIComponent(sp[i]);
+    else if (pp[i] !== sp[i]) return null;
+  }
+  return params;
+}
+
+function saleDate(sale) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Dhaka',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(sale.created_at));
+}
+
+function findBarcodeConflict(barcodes, excludeId) {
+  for (const bc of barcodes || []) {
+    const hit = db.products.find((p) => p.id !== excludeId && (p.barcodes || []).includes(bc));
+    if (hit) return bc;
+  }
+  return null;
+}
+
+function inRange(iso, from, to) {
+  const d = iso.slice(0, 10);
+  if (from && d < from) return false;
+  if (to && d > to) return false;
+  return true;
+}
+
+/**
+ * LocalStorage mock API router (axios-compatible shape).
+ * @param {'get'|'post'|'put'|'delete'} method
+ * @param {string} url
+ * @param {any} body
+ * @param {{ headers?: Record<string,string>, params?: Record<string,any> }} [config]
+ */
+export async function localRequest(method, url, body, config = {}) {
+  await delay();
+  const path = String(url).replace(/^\/api/, '').split('?')[0];
+  const params = { ...(config.params || {}) };
+  if (url.includes('?')) {
+    new URL(url, 'http://local').searchParams.forEach((v, k) => {
+      if (params[k] == null) params[k] = v;
+    });
+  }
+  const headers = config.headers || {};
+  const m = method.toLowerCase();
+
+  // Auth
+  if (m === 'post' && path === '/auth/login') {
+    const user = db.users.find(
+      (u) => u.email === body.email && u.password === body.password && u.active,
+    );
+    if (!user) err('Invalid email or password', 401);
+    const token = `demo.${user.id}.${uid('tok')}`;
+    db.sessions = db.sessions || {};
+    db.sessions[token] = user.id;
+    persist();
+    return ok({ token, user: publicUser(user) });
+  }
+  if (m === 'get' && path === '/auth/me') {
+    const user = requireUser(headers);
+    return ok({ user: publicUser(user) });
+  }
+  if (m === 'post' && path === '/auth/logout') {
+    const token = String(headers.Authorization || '').replace(/^Bearer\s+/i, '');
+    if (token && db.sessions) delete db.sessions[token];
+    persist();
+    return ok({ ok: true });
+  }
+
+  // Dashboard
+  if (m === 'get' && path === '/dashboard') {
+    requireUser(headers);
+    const today = todayDhaka();
+    const todaySales = db.sales.filter((s) => saleDate(s) === today && s.status !== 'void');
+    const today_sales = todaySales.reduce((s, x) => s + x.total, 0);
+    const today_profit = todaySales.reduce((sum, sale) => {
+      const cost = sale.items.reduce((c, i) => c + i.cost_price * i.qty, 0);
+      return sum + (sale.subtotal - sale.discount - cost);
+    }, 0);
+    const due_total = db.customers.reduce((s, c) => s + c.due_balance, 0);
+    const low_stock = db.products
+      .filter((p) => p.active && p.stock <= p.min_stock)
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        stock: p.stock,
+        min_stock: p.min_stock,
+        unit: p.unit,
+      }));
+    const sales_chart = [];
+    for (let i = 6; i >= 0; i -= 1) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const key = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Dhaka',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(d);
+      sales_chart.push({
+        date: key,
+        total: db.sales.filter((s) => saleDate(s) === key).reduce((s, x) => s + x.total, 0),
+      });
+    }
+    const tally = {};
+    db.sales.forEach((sale) => {
+      sale.items.forEach((item) => {
+        tally[item.product_id] = tally[item.product_id] || {
+          product_id: item.product_id,
+          name: item.name,
+          qty: 0,
+          revenue: 0,
+        };
+        tally[item.product_id].qty += item.qty;
+        tally[item.product_id].revenue += item.line_total;
+      });
+    });
+    return ok({
+      today_sales,
+      today_profit,
+      due_total,
+      low_stock,
+      sales_chart,
+      top_products: Object.values(tally)
+        .sort((a, b) => b.qty - a.qty)
+        .slice(0, 5),
+    });
+  }
+
+  // Categories
+  if (m === 'get' && path === '/categories') {
+    requireUser(headers);
+    return ok(db.categories);
+  }
+
+  // Products barcode
+  {
+    const p = match(path, '/products/barcode/:code');
+    if (m === 'get' && p) {
+      requireUser(headers);
+      const product = db.products.find((x) => (x.barcodes || []).includes(p.code));
+      if (!product) err('Not found', 404);
+      return ok({
+        ...product,
+        category_name: db.categories.find((c) => c.id === product.category_id)?.name,
+      });
+    }
+  }
+
+  // Products list / detail / create / update
+  if (m === 'get' && path === '/products') {
+    requireUser(headers);
+    const q = String(params.q || '').toLowerCase();
+    const category = params.category || '';
+    const active = params.active;
+    const page = Number(params.page || 1);
+    const pageSize = Number(params.pageSize || 10);
+    const sortBy = params.sortBy || 'name';
+    const sortDir = params.sortDir || 'asc';
+    let list = [...db.products];
+    if (q) {
+      list = list.filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          p.brand?.toLowerCase().includes(q) ||
+          (p.barcodes || []).some((b) => b.includes(q)),
+      );
+    }
+    if (category) list = list.filter((p) => p.category_id === category);
+    if (active === 'true') list = list.filter((p) => p.active);
+    if (active === 'false') list = list.filter((p) => !p.active);
+    list.sort((a, b) => {
+      const av = a[sortBy];
+      const bv = b[sortBy];
+      if (av === bv) return 0;
+      const cmp = av > bv ? 1 : -1;
+      return sortDir === 'desc' ? -cmp : cmp;
+    });
+    const total = list.length;
+    const start = (page - 1) * pageSize;
+    const data = list.slice(start, start + pageSize).map((p) => ({
+      ...p,
+      category_name: db.categories.find((c) => c.id === p.category_id)?.name,
+    }));
+    return ok({ data, total, page, pageSize });
+  }
+
+  {
+    const p = match(path, '/products/:id');
+    if (m === 'get' && p) {
+      requireUser(headers);
+      const product = db.products.find((x) => x.id === p.id);
+      if (!product) err('Not found', 404);
+      return ok(product);
+    }
+    if (m === 'put' && p) {
+      requireUser(headers);
+      const idx = db.products.findIndex((x) => x.id === p.id);
+      if (idx < 0) err('Not found', 404);
+      const conflict = findBarcodeConflict(body.barcodes || [], p.id);
+      if (conflict) err(`Barcode already used: ${conflict}`, 400);
+      db.products[idx] = {
+        ...db.products[idx],
+        ...body,
+        id: p.id,
+        updated_at: new Date().toISOString(),
+      };
+      persist();
+      return ok(db.products[idx]);
+    }
+  }
+
+  if (m === 'post' && path === '/products') {
+    const user = requireUser(headers);
+    const conflict = findBarcodeConflict(body.barcodes || []);
+    if (conflict) err(`Barcode already used: ${conflict}`, 400);
+    const now = new Date().toISOString();
+    const product = {
+      id: uid('prd'),
+      name: body.name,
+      category_id: body.category_id,
+      brand: body.brand || '',
+      unit: body.unit || 'pc',
+      cost_price: Number(body.cost_price) || 0,
+      sale_price: Number(body.sale_price) || 0,
+      barcodes: body.barcodes || [],
+      image: body.image || null,
+      stock: Number(body.stock) || 0,
+      min_stock: Number(body.min_stock) || 0,
+      active: body.active !== false,
+      branch_id: 'main',
+      created_at: now,
+      created_by: user.id,
+      updated_at: now,
+    };
+    db.products.unshift(product);
+    persist();
+    return ok(product, 201);
+  }
+
+  // Sales
+  if (m === 'get' && path === '/sales') {
+    const user = requireUser(headers);
+    const q = String(params.q || '').toLowerCase();
+    const page = Number(params.page || 1);
+    const pageSize = Number(params.pageSize || 10);
+    let list = [...db.sales];
+    if (user.role === 'cashier') list = list.filter((s) => s.created_by === user.id);
+    if (q) {
+      list = list.filter(
+        (s) =>
+          s.invoice_no.toLowerCase().includes(q) ||
+          (s.customer_name || '').toLowerCase().includes(q),
+      );
+    }
+    if (params.from) list = list.filter((s) => s.created_at.slice(0, 10) >= params.from);
+    if (params.to) list = list.filter((s) => s.created_at.slice(0, 10) <= params.to);
+    list.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+    const total = list.length;
+    const start = (page - 1) * pageSize;
+    return ok({
+      data: list.slice(start, start + pageSize).map((s) => ({
+        ...s,
+        cashier_name: db.users.find((u) => u.id === s.created_by)?.name,
+      })),
+      total,
+      page,
+      pageSize,
+    });
+  }
+
+  {
+    const p = match(path, '/sales/:id/returns');
+    if (m === 'post' && p) {
+      const user = requireUser(headers);
+      const sale = db.sales.find((s) => s.id === p.id);
+      if (!sale) err('Not found', 404);
+      const now = new Date().toISOString();
+      let refund = 0;
+      for (const ri of body.items || []) {
+        const orig = sale.items.find((i) => i.product_id === ri.product_id);
+        if (!orig) continue;
+        const qty = Math.min(ri.qty, orig.qty);
+        refund += Math.round((orig.line_total / orig.qty) * qty);
+        if (body.restock) {
+          const prod = db.products.find((x) => x.id === ri.product_id);
+          if (prod) {
+            prod.stock += qty;
+            prod.updated_at = now;
+          }
+          db.stockMovements.unshift({
+            id: uid('mov'),
+            product_id: ri.product_id,
+            type: 'return',
+            qty,
+            ref_id: sale.id,
+            note: 'Return',
+            branch_id: 'main',
+            created_by: user.id,
+            created_at: now,
+          });
+        }
+      }
+      const ret = {
+        id: uid('ret'),
+        sale_id: sale.id,
+        items: body.items,
+        refund,
+        restock: !!body.restock,
+        branch_id: 'main',
+        created_by: user.id,
+        created_at: now,
+      };
+      db.returns.unshift(ret);
+      sale.status = 'returned';
+      db.cashbook.unshift({
+        id: uid('cb'),
+        type: 'out',
+        category: 'return',
+        amount: refund,
+        method: 'cash',
+        ref_id: ret.id,
+        note: `Return ${sale.invoice_no}`,
+        branch_id: 'main',
+        created_by: user.id,
+        created_at: now,
+      });
+      persist();
+      return ok(ret, 201);
+    }
+  }
+
+  {
+    const p = match(path, '/sales/:id');
+    if (m === 'get' && p) {
+      const user = requireUser(headers);
+      const sale = db.sales.find((s) => s.id === p.id);
+      if (!sale) err('Not found', 404);
+      if (user.role === 'cashier' && sale.created_by !== user.id) err('Forbidden', 403);
+      return ok({
+        ...sale,
+        cashier_name: db.users.find((u) => u.id === sale.created_by)?.name,
+        shop: db.settings,
+      });
+    }
+  }
+
+  if (m === 'post' && path === '/sales') {
+    const user = requireUser(headers);
+    const dueAmount = Number(body.due_amount) || 0;
+    if (dueAmount > 0 && !body.customer_id) err('Customer is required for due sales', 400);
+    const now = new Date().toISOString();
+    const sale = {
+      id: uid('sale'),
+      invoice_no: `INV-${1000 + db.sales.length + 1}`,
+      items: body.items,
+      subtotal: body.subtotal,
+      discount: body.discount || 0,
+      vat: body.vat || 0,
+      vat_enabled: !!body.vat_enabled,
+      total: body.total,
+      payments: body.payments || [],
+      paid_amount: body.paid_amount || 0,
+      due_amount: dueAmount,
+      customer_id: body.customer_id || null,
+      customer_name: body.customer_name || null,
+      status: 'completed',
+      branch_id: 'main',
+      created_by: user.id,
+      created_at: now,
+    };
+    for (const item of sale.items) {
+      const prod = db.products.find((x) => x.id === item.product_id);
+      if (prod) {
+        prod.stock = Math.max(0, prod.stock - item.qty);
+        prod.updated_at = now;
+      }
+      db.stockMovements.unshift({
+        id: uid('mov'),
+        product_id: item.product_id,
+        type: 'sale',
+        qty: -item.qty,
+        ref_id: sale.id,
+        note: 'Sale',
+        branch_id: 'main',
+        created_by: user.id,
+        created_at: now,
+      });
+    }
+    if (dueAmount > 0 && body.customer_id) {
+      const cus = db.customers.find((c) => c.id === body.customer_id);
+      if (cus) cus.due_balance += dueAmount;
+    }
+    for (const pay of sale.payments) {
+      if (pay.method !== 'due' && pay.amount > 0) {
+        db.cashbook.unshift({
+          id: uid('cb'),
+          type: 'in',
+          category: 'sale',
+          amount: pay.amount,
+          method: pay.method,
+          ref_id: sale.id,
+          note: `Sale ${sale.invoice_no}`,
+          branch_id: 'main',
+          created_by: user.id,
+          created_at: now,
+        });
+      }
+    }
+    db.sales.unshift(sale);
+    persist();
+    return ok({ ...sale, cashier_name: user.name, shop: db.settings }, 201);
+  }
+
+  // Held bills
+  if (m === 'get' && path === '/pos/held') {
+    const user = requireUser(headers);
+    return ok(db.heldBills.filter((h) => h.created_by === user.id));
+  }
+  if (m === 'post' && path === '/pos/held') {
+    const user = requireUser(headers);
+    const held = {
+      id: uid('hold'),
+      ...body,
+      created_by: user.id,
+      created_at: new Date().toISOString(),
+      branch_id: 'main',
+    };
+    db.heldBills.unshift(held);
+    persist();
+    return ok(held, 201);
+  }
+  {
+    const p = match(path, '/pos/held/:id');
+    if (m === 'delete' && p) {
+      const user = requireUser(headers);
+      db.heldBills = db.heldBills.filter((h) => !(h.id === p.id && h.created_by === user.id));
+      persist();
+      return ok({ ok: true });
+    }
+  }
+
+  // Inventory / purchases
+  if (m === 'get' && path === '/inventory/movements') {
+    requireUser(headers);
+    const page = Number(params.page || 1);
+    const pageSize = Number(params.pageSize || 15);
+    const list = [...db.stockMovements].sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+    const start = (page - 1) * pageSize;
+    return ok({
+      data: list.slice(start, start + pageSize).map((mov) => ({
+        ...mov,
+        product_name: db.products.find((p) => p.id === mov.product_id)?.name,
+      })),
+      total: list.length,
+      page,
+      pageSize,
+    });
+  }
+  if (m === 'get' && path === '/purchases') {
+    requireUser(headers);
+    return ok(
+      [...db.purchases]
+        .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
+        .map((p) => ({
+          ...p,
+          supplier_name: db.suppliers.find((s) => s.id === p.supplier_id)?.name,
+        })),
+    );
+  }
+  if (m === 'post' && path === '/purchases') {
+    const user = requireUser(headers);
+    const now = new Date().toISOString();
+    const total = (body.items || []).reduce((s, i) => s + i.qty * i.cost_price, 0);
+    const purchase = {
+      id: uid('pur'),
+      supplier_id: body.supplier_id,
+      items: body.items,
+      total,
+      paid: body.paid || 0,
+      due: Math.max(0, total - (body.paid || 0)),
+      note: body.note || '',
+      branch_id: 'main',
+      created_by: user.id,
+      created_at: now,
+    };
+    for (const item of purchase.items) {
+      const prod = db.products.find((x) => x.id === item.product_id);
+      if (prod) {
+        prod.stock += item.qty;
+        if (item.cost_price) prod.cost_price = item.cost_price;
+        prod.updated_at = now;
+      }
+      db.stockMovements.unshift({
+        id: uid('mov'),
+        product_id: item.product_id,
+        type: 'purchase',
+        qty: item.qty,
+        ref_id: purchase.id,
+        note: 'Purchase',
+        branch_id: 'main',
+        created_by: user.id,
+        created_at: now,
+      });
+    }
+    if (purchase.due > 0 && purchase.supplier_id) {
+      const sup = db.suppliers.find((s) => s.id === purchase.supplier_id);
+      if (sup) sup.payable_balance += purchase.due;
+    }
+    if (purchase.paid > 0) {
+      db.cashbook.unshift({
+        id: uid('cb'),
+        type: 'out',
+        category: 'purchase',
+        amount: purchase.paid,
+        method: 'cash',
+        ref_id: purchase.id,
+        note: 'Purchase payment',
+        branch_id: 'main',
+        created_by: user.id,
+        created_at: now,
+      });
+    }
+    db.purchases.unshift(purchase);
+    persist();
+    return ok(purchase, 201);
+  }
+
+  // Customers
+  if (m === 'get' && path === '/customers') {
+    requireUser(headers);
+    const q = String(params.q || '').toLowerCase();
+    let list = [...db.customers];
+    if (q) list = list.filter((c) => c.name.toLowerCase().includes(q) || c.mobile.includes(q));
+    return ok(list);
+  }
+  if (m === 'post' && path === '/customers') {
+    const user = requireUser(headers);
+    const customer = {
+      id: uid('cus'),
+      name: body.name,
+      mobile: body.mobile,
+      address: body.address || '',
+      due_balance: 0,
+      branch_id: 'main',
+      created_at: new Date().toISOString(),
+      created_by: user.id,
+    };
+    db.customers.unshift(customer);
+    persist();
+    return ok(customer, 201);
+  }
+  {
+    const p = match(path, '/customers/:id/payments');
+    if (m === 'post' && p) {
+      const user = requireUser(headers);
+      const customer = db.customers.find((c) => c.id === p.id);
+      if (!customer) err('Not found', 404);
+      const amount = Number(body.amount) || 0;
+      const now = new Date().toISOString();
+      customer.due_balance = Math.max(0, customer.due_balance - amount);
+      const payment = {
+        id: uid('pay'),
+        customer_id: customer.id,
+        amount,
+        method: body.method || 'cash',
+        note: body.note || 'Due collection',
+        branch_id: 'main',
+        created_by: user.id,
+        created_at: now,
+      };
+      db.payments.unshift(payment);
+      db.cashbook.unshift({
+        id: uid('cb'),
+        type: 'in',
+        category: 'due_collection',
+        amount,
+        method: payment.method,
+        ref_id: payment.id,
+        note: `${customer.name} due collection`,
+        branch_id: 'main',
+        created_by: user.id,
+        created_at: now,
+      });
+      persist();
+      return ok(payment, 201);
+    }
+  }
+  {
+    const p = match(path, '/customers/:id');
+    if (m === 'get' && p) {
+      requireUser(headers);
+      const customer = db.customers.find((c) => c.id === p.id);
+      if (!customer) err('Not found', 404);
+      return ok({
+        ...customer,
+        sales: db.sales
+          .filter((s) => s.customer_id === customer.id)
+          .sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
+        payments: db.payments
+          .filter((x) => x.customer_id === customer.id)
+          .sort((a, b) => (a.created_at < b.created_at ? 1 : -1)),
+      });
+    }
+    if (m === 'put' && p) {
+      requireUser(headers);
+      const idx = db.customers.findIndex((c) => c.id === p.id);
+      if (idx < 0) err('Not found', 404);
+      db.customers[idx] = { ...db.customers[idx], ...body, id: p.id };
+      persist();
+      return ok(db.customers[idx]);
+    }
+  }
+
+  // Suppliers
+  if (m === 'get' && path === '/suppliers') {
+    requireUser(headers);
+    const q = String(params.q || '').toLowerCase();
+    let list = [...db.suppliers];
+    if (q) list = list.filter((s) => s.name.toLowerCase().includes(q) || s.mobile.includes(q));
+    return ok(list);
+  }
+  if (m === 'post' && path === '/suppliers') {
+    const user = requireUser(headers);
+    const supplier = {
+      id: uid('sup'),
+      name: body.name,
+      mobile: body.mobile,
+      address: body.address || '',
+      payable_balance: 0,
+      branch_id: 'main',
+      created_at: new Date().toISOString(),
+      created_by: user.id,
+    };
+    db.suppliers.unshift(supplier);
+    persist();
+    return ok(supplier, 201);
+  }
+  {
+    const p = match(path, '/suppliers/:id/payments');
+    if (m === 'post' && p) {
+      const user = requireUser(headers);
+      const supplier = db.suppliers.find((s) => s.id === p.id);
+      if (!supplier) err('Not found', 404);
+      const amount = Number(body.amount) || 0;
+      const now = new Date().toISOString();
+      supplier.payable_balance = Math.max(0, supplier.payable_balance - amount);
+      const payment = {
+        id: uid('spay'),
+        supplier_id: supplier.id,
+        amount,
+        method: body.method || 'cash',
+        note: body.note || 'Payable payment',
+        branch_id: 'main',
+        created_by: user.id,
+        created_at: now,
+      };
+      db.cashbook.unshift({
+        id: uid('cb'),
+        type: 'out',
+        category: 'supplier_payment',
+        amount,
+        method: payment.method,
+        ref_id: payment.id,
+        note: `${supplier.name} payable`,
+        branch_id: 'main',
+        created_by: user.id,
+        created_at: now,
+      });
+      persist();
+      return ok(payment, 201);
+    }
+  }
+
+  // Expenses / cashbook
+  if (m === 'get' && path === '/expenses') {
+    requireUser(headers);
+    return ok([...db.expenses].sort((a, b) => (a.created_at < b.created_at ? 1 : -1)));
+  }
+  if (m === 'post' && path === '/expenses') {
+    const user = requireUser(headers);
+    const now = new Date().toISOString();
+    const expense = {
+      id: uid('exp'),
+      category: body.category,
+      amount: Number(body.amount) || 0,
+      note: body.note || '',
+      branch_id: 'main',
+      created_by: user.id,
+      created_at: now,
+    };
+    db.expenses.unshift(expense);
+    db.cashbook.unshift({
+      id: uid('cb'),
+      type: 'out',
+      category: 'expense',
+      amount: expense.amount,
+      method: 'cash',
+      ref_id: expense.id,
+      note: expense.note || expense.category,
+      branch_id: 'main',
+      created_by: user.id,
+      created_at: now,
+    });
+    persist();
+    return ok(expense, 201);
+  }
+  if (m === 'get' && path === '/cashbook') {
+    requireUser(headers);
+    let list = [...db.cashbook];
+    if (params.from) list = list.filter((c) => c.created_at.slice(0, 10) >= params.from);
+    if (params.to) list = list.filter((c) => c.created_at.slice(0, 10) <= params.to);
+    list.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+    const balance = list.reduce((s, e) => s + (e.type === 'in' ? e.amount : -e.amount), 0);
+    return ok({ entries: list, balance });
+  }
+
+  // Reports
+  if (m === 'get' && path === '/reports') {
+    requireUser(headers);
+    const type = params.type || 'daily_sales';
+    const from = params.from;
+    const to = params.to;
+    const sales = db.sales.filter((s) => inRange(s.created_at, from, to));
+    if (type === 'daily_sales' || type === 'monthly_sales') {
+      const map = {};
+      sales.forEach((s) => {
+        const key = type === 'monthly_sales' ? s.created_at.slice(0, 7) : s.created_at.slice(0, 10);
+        map[key] = map[key] || { period: key, sales: 0, count: 0, profit: 0 };
+        map[key].sales += s.total;
+        map[key].count += 1;
+        const cost = s.items.reduce((c, i) => c + i.cost_price * i.qty, 0);
+        map[key].profit += s.subtotal - s.discount - cost;
+      });
+      return ok({
+        type,
+        rows: Object.values(map).sort((a, b) => (a.period > b.period ? 1 : -1)),
+      });
+    }
+    if (type === 'profit_loss') {
+      const revenue = sales.reduce((s, x) => s + x.total, 0);
+      const cost = sales.reduce(
+        (s, sale) => s + sale.items.reduce((c, i) => c + i.cost_price * i.qty, 0),
+        0,
+      );
+      const expense = db.expenses
+        .filter((e) => inRange(e.created_at, from, to))
+        .reduce((s, e) => s + e.amount, 0);
+      return ok({
+        type,
+        rows: [
+          { label: 'Revenue', amount: revenue },
+          { label: 'COGS', amount: cost },
+          { label: 'Gross profit', amount: revenue - cost },
+          { label: 'Expenses', amount: expense },
+          { label: 'Net profit', amount: revenue - cost - expense },
+        ],
+      });
+    }
+    if (type === 'stock') {
+      return ok({
+        type,
+        rows: db.products.map((p) => ({
+          name: p.name,
+          stock: p.stock,
+          min_stock: p.min_stock,
+          cost_value: p.stock * p.cost_price,
+          sale_value: p.stock * p.sale_price,
+        })),
+      });
+    }
+    if (type === 'due') {
+      return ok({
+        type,
+        rows: db.customers
+          .filter((c) => c.due_balance > 0)
+          .map((c) => ({ name: c.name, mobile: c.mobile, due: c.due_balance })),
+      });
+    }
+    if (type === 'top_products') {
+      const tally = {};
+      sales.forEach((sale) => {
+        sale.items.forEach((item) => {
+          tally[item.product_id] = tally[item.product_id] || {
+            name: item.name,
+            qty: 0,
+            revenue: 0,
+          };
+          tally[item.product_id].qty += item.qty;
+          tally[item.product_id].revenue += item.line_total;
+        });
+      });
+      return ok({ type, rows: Object.values(tally).sort((a, b) => b.qty - a.qty) });
+    }
+    if (type === 'cashier_wise') {
+      const map = {};
+      sales.forEach((s) => {
+        map[s.created_by] = map[s.created_by] || {
+          cashier: db.users.find((u) => u.id === s.created_by)?.name || s.created_by,
+          count: 0,
+          total: 0,
+        };
+        map[s.created_by].count += 1;
+        map[s.created_by].total += s.total;
+      });
+      return ok({ type, rows: Object.values(map) });
+    }
+    return ok({ type, rows: [] });
+  }
+
+  // Settings / users
+  if (m === 'get' && path === '/settings') {
+    requireUser(headers);
+    return ok(db.settings);
+  }
+  if (m === 'put' && path === '/settings') {
+    const user = requireUser(headers);
+    if (user.role !== 'admin') err('Forbidden', 403);
+    db.settings = { ...db.settings, ...body, branch_id: 'main' };
+    persist();
+    return ok(db.settings);
+  }
+  if (m === 'get' && path === '/users') {
+    const user = requireUser(headers);
+    if (user.role !== 'admin') err('Forbidden', 403);
+    return ok(db.users.map(publicUser));
+  }
+  if (m === 'post' && path === '/users') {
+    const actor = requireUser(headers);
+    if (actor.role !== 'admin') err('Forbidden', 403);
+    const user = {
+      id: uid('usr'),
+      name: body.name,
+      email: body.email,
+      password: body.password || 'changeme',
+      role: body.role || 'cashier',
+      active: true,
+      branch_id: 'main',
+      created_at: new Date().toISOString(),
+      created_by: actor.id,
+    };
+    db.users.push(user);
+    persist();
+    return ok(publicUser(user), 201);
+  }
+  {
+    const p = match(path, '/users/:id');
+    if (m === 'put' && p) {
+      const actor = requireUser(headers);
+      if (actor.role !== 'admin') err('Forbidden', 403);
+      const idx = db.users.findIndex((u) => u.id === p.id);
+      if (idx < 0) err('Not found', 404);
+      db.users[idx] = {
+        ...db.users[idx],
+        name: body.name ?? db.users[idx].name,
+        email: body.email ?? db.users[idx].email,
+        role: body.role ?? db.users[idx].role,
+        active: body.active ?? db.users[idx].active,
+        ...(body.password ? { password: body.password } : {}),
+      };
+      persist();
+      return ok(publicUser(db.users[idx]));
+    }
+  }
+
+  err(`No local route for ${method.toUpperCase()} ${path}`, 404);
+}
