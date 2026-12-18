@@ -4,7 +4,7 @@ import { DataTable } from '@/components/common/DataTable';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
-import { useReport } from '../hooks/useReports';
+import { useReport } from '@/hooks/reports/useReports';
 import { downloadCsv, formatTaka, todayDhaka } from '@/lib/utils';
 import { t } from '@/config/strings';
 

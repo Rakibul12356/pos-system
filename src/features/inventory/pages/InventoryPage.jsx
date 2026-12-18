@@ -28,8 +28,8 @@ import {
   useProductByBarcode,
   useProducts,
   useUpdateProduct,
-} from '@/features/products/hooks/useProducts';
-import { useCreatePurchase, useMovements } from '../hooks/useInventory';
+} from '@/hooks/products/useProducts';
+import { useCreatePurchase, useMovements } from '@/hooks/inventory/useInventory';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useQuery } from '@tanstack/react-query';
 import api from '@/lib/axios';

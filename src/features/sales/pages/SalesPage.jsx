@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { Badge } from '@/components/ui/Badge';
-import { useCreateReturn, useSales } from '../hooks/useSales';
+import { useCreateReturn, useSales } from '@/hooks/sales/useSales';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { formatDhaka, formatTaka, todayDhaka } from '@/lib/utils';
 import { t } from '@/config/strings';

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { fetchDashboard } from '../api/dashboardApi';
+import { fetchDashboard } from '@/features/dashboard/api/dashboardApi';
 
 export const dashboardKeys = {
   all: ['dashboard'],

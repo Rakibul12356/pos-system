@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { DataTable } from '@/components/common/DataTable';
-import { useCustomer, useReceivePayment } from '../hooks/useCustomers';
+import { useCustomer, useReceivePayment } from '@/hooks/customers/useCustomers';
 import { formatDhaka, formatTaka, toPaisa } from '@/lib/utils';
 import { t } from '@/config/strings';
 

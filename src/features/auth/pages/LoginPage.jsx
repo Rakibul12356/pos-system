@@ -4,7 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Store } from 'lucide-react';
 import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
-import { useLogin } from '../hooks/useAuth';
+import { useLogin } from '@/hooks/auth/useAuth';
 import { t } from '@/config/strings';
 import { env } from '@/config/env';
 

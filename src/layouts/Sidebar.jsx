@@ -4,7 +4,7 @@ import { NAV_ITEMS } from '@/config/nav';
 import { tKey, t } from '@/config/strings';
 import { hasPermission } from '@/config/permissions';
 import { useAuthStore } from '@/features/auth/store/authStore';
-import { useLogout } from '@/features/auth/hooks/useAuth';
+import { useLogout } from '@/hooks/auth/useAuth';
 import { useUiStore } from '@/hooks/useUiStore';
 import { cn } from '@/lib/utils';
 import { env } from '@/config/env';

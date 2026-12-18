@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
-import { createSale } from '../api/posApi';
-import { productKeys } from '@/features/products/hooks/useProducts';
-import { dashboardKeys } from '@/features/dashboard/hooks/useDashboard';
-import { reportKeys } from '@/features/reports/hooks/useReports';
-import { inventoryKeys } from '@/features/inventory/hooks/useInventory';
+import { createSale } from '@/features/pos/api/posApi';
+import { productKeys } from '@/hooks/products/useProducts';
+import { dashboardKeys } from '@/hooks/dashboard/useDashboard';
+import { reportKeys } from '@/hooks/reports/useReports';
+import { inventoryKeys } from '@/hooks/inventory/useInventory';
 import { t } from '@/config/strings';
 
 export function useCompleteSale() {

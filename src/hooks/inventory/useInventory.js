@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '@/lib/axios';
 import { toast } from 'react-toastify';
 import { t } from '@/config/strings';
-import { productKeys } from '@/features/products/hooks/useProducts';
+import { productKeys } from '@/hooks/products/useProducts';
 
 export const inventoryKeys = {
   all: ['inventory'],

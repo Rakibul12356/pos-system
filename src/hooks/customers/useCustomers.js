@@ -7,7 +7,7 @@ import {
   fetchSuppliers,
   paySupplier,
   receiveCustomerPayment,
-} from '../api/customersApi';
+} from '@/features/customers/api/customersApi';
 import { toast } from 'react-toastify';
 import { t } from '@/config/strings';
 

@@ -35,7 +35,7 @@ import { useAuthStore } from '@/features/auth/store/authStore';
 import api from '@/lib/axios';
 import { cn, formatDhaka, formatTaka, toBengaliDigits } from '@/lib/utils';
 import { t } from '@/config/strings';
-import { useDashboard } from '../hooks/useDashboard';
+import { useDashboard } from '@/hooks/dashboard/useDashboard';
 
 const PAY_COLORS = {
   cash: '#059669',

@@ -7,13 +7,13 @@ import { CartPanel } from '../components/CartPanel';
 import { PaymentModal } from '../components/PaymentModal';
 import { ReceiptModal } from '../components/ReceiptModal';
 import { useCartStore } from '../store/cartStore';
-import { useCompleteSale } from '../hooks/usePos';
+import { useCompleteSale } from '@/hooks/pos/usePos';
 import {
   useCategories,
   useCreateProduct,
   useProductByBarcode,
   useProducts,
-} from '@/features/products/hooks/useProducts';
+} from '@/hooks/products/useProducts';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';

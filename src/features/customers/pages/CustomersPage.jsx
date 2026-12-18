@@ -6,7 +6,7 @@ import { DataTable } from '@/components/common/DataTable';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
-import { useCreateCustomer, useCustomers } from '../hooks/useCustomers';
+import { useCreateCustomer, useCustomers } from '@/hooks/customers/useCustomers';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { formatTaka } from '@/lib/utils';
 import { t } from '@/config/strings';
