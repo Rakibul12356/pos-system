@@ -1,5 +1,5 @@
 import { localRequest } from '@/mocks/localRouter';
-import { useAuthStore } from '@/features/auth/store/authStore';
+import { useAuthStore } from '@/store/authStore';
 
 /**
  * Frontend-only client with axios-like API.

@@ -1,8 +1,8 @@
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { loginRequest, logoutRequest } from '@/features/auth/api/authApi';
-import { useAuthStore } from '@/features/auth/store/authStore';
+import { loginRequest, logoutRequest } from '@/api/authApi';
+import { useAuthStore } from '@/store/authStore';
 import { t } from '@/config/strings';
 
 export function useLogin() {

@@ -31,7 +31,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ErrorState } from '@/components/common/ErrorState';
 import { Badge } from '@/components/ui/Badge';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { useAuthStore } from '@/features/auth/store/authStore';
+import { useAuthStore } from '@/store/authStore';
 import api from '@/lib/axios';
 import { cn, formatDhaka, formatTaka, toBengaliDigits } from '@/lib/utils';
 import { t } from '@/config/strings';

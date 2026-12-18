@@ -1,6 +1,6 @@
 import { Menu, Wifi } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useAuthStore } from '@/features/auth/store/authStore';
+import { useAuthStore } from '@/store/authStore';
 import { t } from '@/config/strings';
 import { formatDhaka } from '@/lib/utils';
 

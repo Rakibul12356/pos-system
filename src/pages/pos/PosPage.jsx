@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Search, Check, Trash2, ShoppingCart } from 'lucide-react';
 import { toast } from 'react-toastify';
-import { CategoryChips } from '../components/CategoryChips';
-import { ProductGrid } from '../components/ProductGrid';
-import { CartPanel } from '../components/CartPanel';
-import { PaymentModal } from '../components/PaymentModal';
-import { ReceiptModal } from '../components/ReceiptModal';
-import { useCartStore } from '../store/cartStore';
+import { CategoryChips } from '@/components/pos/CategoryChips';
+import { ProductGrid } from '@/components/pos/ProductGrid';
+import { CartPanel } from '@/components/pos/CartPanel';
+import { PaymentModal } from '@/components/pos/PaymentModal';
+import { ReceiptModal } from '@/components/pos/ReceiptModal';
+import { useCartStore } from '@/store/cartStore';
 import { useCompleteSale } from '@/hooks/pos/usePos';
 import {
   useCategories,

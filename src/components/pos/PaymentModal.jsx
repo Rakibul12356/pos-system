@@ -3,7 +3,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
-import { useCartStore } from '../store/cartStore';
+import { useCartStore } from '@/store/cartStore';
 import { formatTaka, fromPaisa, toPaisa } from '@/lib/utils';
 import { t } from '@/config/strings';
 import { useQuery } from '@tanstack/react-query';

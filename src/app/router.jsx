@@ -9,18 +9,18 @@ import { RouteError } from './ErrorBoundary';
 import { PageSkeleton } from '@/components/ui/Skeleton';
 import AppLayout from '@/layouts/AppLayout';
 
-const LoginPage = lazy(() => import('@/features/auth/pages/LoginPage'));
+const LoginPage = lazy(() => import('@/pages/auth/LoginPage'));
 const HomeRedirect = lazy(() => import('./HomeRedirect'));
-const DashboardPage = lazy(() => import('@/features/dashboard/pages/DashboardPage'));
-const PosPage = lazy(() => import('@/features/pos/pages/PosPage'));
-const InventoryPage = lazy(() => import('@/features/inventory/pages/InventoryPage'));
-const CustomersPage = lazy(() => import('@/features/customers/pages/CustomersPage'));
-const CustomerDetailPage = lazy(() => import('@/features/customers/pages/CustomerDetailPage'));
-const SuppliersPage = lazy(() => import('@/features/customers/pages/SuppliersPage'));
-const SalesPage = lazy(() => import('@/features/sales/pages/SalesPage'));
-const AccountingPage = lazy(() => import('@/features/accounting/pages/AccountingPage'));
-const ReportsPage = lazy(() => import('@/features/reports/pages/ReportsPage'));
-const SettingsPage = lazy(() => import('@/features/settings/pages/SettingsPage'));
+const DashboardPage = lazy(() => import('@/pages/dashboard/DashboardPage'));
+const PosPage = lazy(() => import('@/pages/pos/PosPage'));
+const InventoryPage = lazy(() => import('@/pages/inventory/InventoryPage'));
+const CustomersPage = lazy(() => import('@/pages/customers/CustomersPage'));
+const CustomerDetailPage = lazy(() => import('@/pages/customers/CustomerDetailPage'));
+const SuppliersPage = lazy(() => import('@/pages/customers/SuppliersPage'));
+const SalesPage = lazy(() => import('@/pages/sales/SalesPage'));
+const AccountingPage = lazy(() => import('@/pages/accounting/AccountingPage'));
+const ReportsPage = lazy(() => import('@/pages/reports/ReportsPage'));
+const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage'));
 const NotFoundPage = lazy(() => import('./NotFoundPage'));
 
 function L({ children }) {

@@ -20,8 +20,8 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
-import { StockStatCard } from '../components/StockStatCard';
-import { ProductForm } from '@/features/products/components/ProductForm';
+import { StockStatCard } from '@/components/inventory/StockStatCard';
+import { ProductForm } from '@/components/products/ProductForm';
 import {
   useCategories,
   useCreateProduct,

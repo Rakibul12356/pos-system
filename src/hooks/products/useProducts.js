@@ -5,7 +5,7 @@ import {
   fetchProductByBarcode,
   fetchProducts,
   updateProduct,
-} from '@/features/products/api/productsApi';
+} from '@/api/productsApi';
 import { toast } from 'react-toastify';
 import { t } from '@/config/strings';
 

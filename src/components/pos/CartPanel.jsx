@@ -1,5 +1,5 @@
 import { Minus, Plus, ShoppingBag, X } from 'lucide-react';
-import { useCartStore } from '../store/cartStore';
+import { useCartStore } from '@/store/cartStore';
 import { cn, formatTaka } from '@/lib/utils';
 import { t } from '@/config/strings';
 

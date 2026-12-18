@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-toastify';
-import { createSale } from '@/features/pos/api/posApi';
+import { createSale } from '@/api/posApi';
 import { productKeys } from '@/hooks/products/useProducts';
 import { dashboardKeys } from '@/hooks/dashboard/useDashboard';
 import { reportKeys } from '@/hooks/reports/useReports';
