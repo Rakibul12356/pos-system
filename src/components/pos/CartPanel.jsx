@@ -8,6 +8,7 @@ const METHODS = [
   { id: 'card', label: t.pos.card },
   { id: 'bkash', label: t.pos.bkash },
   { id: 'nagad', label: t.pos.nagad },
+  { id: 'due', label: t.pos.duePay },
 ];
 
 export function CartPanel({ vatPercent, bengali, payMethod, onPayMethodChange }) {
@@ -147,7 +148,7 @@ export function CartPanel({ vatPercent, bengali, payMethod, onPayMethodChange })
           <span className="text-xl font-extrabold">{formatTaka(summary.total, { bengali })}</span>
         </div>
 
-        <div className="grid grid-cols-4 gap-2">
+        <div className="grid grid-cols-5 gap-1.5">
           {METHODS.map((m) => (
             <button
               key={m.id}

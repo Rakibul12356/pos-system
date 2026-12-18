@@ -117,6 +117,10 @@ export default function PosPage() {
 
   const handlePayClick = () => {
     if (!items.length) return;
+    if (payMethod === 'due') {
+      setPayOpen(true);
+      return;
+    }
     handleConfirmSale({
       payments: [{ method: payMethod, amount: summary.total }],
       paid_amount: summary.total,
@@ -148,14 +152,14 @@ export default function PosPage() {
       }
       if (e.key === 'F4' || e.key === 'F9') {
         e.preventDefault();
-        if (items.length) handlePayClick();
+        if (items.length && !payOpen) handlePayClick();
       }
-      if (e.key === 'Escape' && items.length) clear();
+      if (e.key === 'Escape' && items.length && !payOpen) clear();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items.length, payMethod, summary.total]);
+  }, [items.length, payMethod, payOpen, summary.total]);
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 lg:flex-row">
@@ -258,6 +262,7 @@ export default function PosPage() {
         total={summary.total}
         loading={completeSale.isPending}
         bengali={bengali}
+        initialMethod={payMethod}
       />
 
       <ReceiptModal

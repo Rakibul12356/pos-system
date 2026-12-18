@@ -18,7 +18,15 @@ const METHODS = [
   { id: 'due', label: t.pos.duePay },
 ];
 
-export function PaymentModal({ open, onClose, onConfirm, total, loading, bengali }) {
+export function PaymentModal({
+  open,
+  onClose,
+  onConfirm,
+  total,
+  loading,
+  bengali,
+  initialMethod = 'cash',
+}) {
   const customer = useCartStore((s) => s.customer);
   const setCustomer = useCartStore((s) => s.setCustomer);
   const [method, setMethod] = useState('cash');
@@ -34,10 +42,11 @@ export function PaymentModal({ open, onClose, onConfirm, total, loading, bengali
       setReceived(fromPaisa(total));
       setSplitA({ method: 'cash', amount: fromPaisa(total) });
       setSplitB({ method: 'bkash', amount: 0 });
-      setMethod('cash');
+      setMethod(initialMethod || 'cash');
       setSplitMode(false);
+      setCusQ('');
     }
-  }, [open, total]);
+  }, [open, total, initialMethod]);
 
   const customersQuery = useQuery({
     queryKey: ['customers', 'pos', debounced],
