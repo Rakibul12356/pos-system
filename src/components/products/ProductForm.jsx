@@ -3,9 +3,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
-  Barcode,
   CheckCircle2,
-  Eye,
   Package,
   Save,
   ScanLine,
@@ -38,35 +36,6 @@ const schema = z.object({
   supplier_id: z.string().optional(),
   active: z.boolean().default(true),
 });
-
-function BarcodePreview({ value }) {
-  const code = value || '0000000000000';
-  const bars = code.split('').flatMap((digit, i) => {
-    const n = Number(digit) || 0;
-    return [2 + (n % 3), 1 + ((n + i) % 2), 1 + (n % 2)];
-  });
-
-  return (
-    <div className="flex h-full flex-col items-center justify-center rounded-xl border border-emerald-100 bg-emerald-50/60 p-4">
-      <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-emerald-800">
-        <Eye className="h-3.5 w-3.5" />
-        {t.products.barcodePreview}
-      </div>
-      <div className="flex h-16 items-end gap-px rounded bg-white px-3 py-2 shadow-sm">
-        {bars.map((w, i) => (
-          <span
-            key={i}
-            className="bg-slate-900"
-            style={{ width: w, height: `${70 + (i % 5) * 6}%` }}
-          />
-        ))}
-      </div>
-      <p className="mt-2 font-mono text-sm font-semibold tracking-wider text-slate-700">
-        {code}
-      </p>
-    </div>
-  );
-}
 
 export function ProductForm({ initial, categories, suppliers, onSubmit, onCancel, loading }) {
   const [barcode, setBarcode] = useState(initial?.barcodes?.[0] || '');
@@ -113,11 +82,6 @@ export function ProductForm({ initial, categories, suppliers, onSubmit, onCancel
     }
   }, [initial, reset]);
 
-  const generateBarcode = () => {
-    const generated = `890${Date.now().toString().slice(-10)}`;
-    setBarcode(generated);
-  };
-
   const submit = (values) => {
     onSubmit({
       ...values,
@@ -131,40 +95,28 @@ export function ProductForm({ initial, categories, suppliers, onSubmit, onCancel
 
   return (
     <form className="flex flex-col gap-5" onSubmit={handleSubmit(submit)}>
-      <div className="grid gap-3 lg:grid-cols-2">
-        <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4">
-          <p className="text-sm font-semibold text-slate-800">{t.common.barcode}</p>
-          <p className="mb-3 text-xs text-slate-500">{t.products.barcodeHint}</p>
-          <div className="flex gap-2">
-            <input
-              className="input"
-              value={barcode}
-              onChange={(e) => setBarcode(e.target.value)}
-              placeholder={t.inventory.scanHint}
-            />
-            <Button type="button" variant="secondary" onClick={() => barcode && setBarcode(barcode.trim())}>
-              <ScanLine className="h-4 w-4" />
-              Scan
-            </Button>
-          </div>
-          {barcode.trim() ? (
-            <p className="mt-3 flex items-center gap-1.5 rounded-lg bg-emerald-100/80 px-3 py-2 text-xs font-medium text-emerald-800">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              {t.products.barcodeReady}
-            </p>
-          ) : null}
+      <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4">
+        <p className="text-sm font-semibold text-slate-800">{t.common.barcode}</p>
+        <p className="mb-3 text-xs text-slate-500">{t.products.barcodeHint}</p>
+        <div className="flex gap-2">
+          <input
+            className="input"
+            value={barcode}
+            onChange={(e) => setBarcode(e.target.value)}
+            placeholder={t.inventory.scanHint}
+          />
+          <Button type="button" variant="secondary" onClick={() => barcode && setBarcode(barcode.trim())}>
+            <ScanLine className="h-4 w-4" />
+            Scan
+          </Button>
         </div>
-        <BarcodePreview value={barcode.trim()} />
+        {barcode.trim() ? (
+          <p className="mt-3 flex items-center gap-1.5 rounded-lg bg-emerald-100/80 px-3 py-2 text-xs font-medium text-emerald-800">
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            {t.products.barcodeReady}
+          </p>
+        ) : null}
       </div>
-
-      <button
-        type="button"
-        onClick={generateBarcode}
-        className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-emerald-300 bg-white py-2.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50"
-      >
-        <Barcode className="h-4 w-4" />
-        {t.products.generateBarcode}
-      </button>
 
       <div className="grid gap-3 sm:grid-cols-2">
         <Input
