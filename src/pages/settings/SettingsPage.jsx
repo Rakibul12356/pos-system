@@ -15,7 +15,7 @@ import {
   useUpdateCategory,
 } from '@/hooks/products/useProducts';
 import api from '@/lib/axios';
-import { cn } from '@/lib/utils';
+import { cn, fromPaisa, toPaisa } from '@/lib/utils';
 import { t } from '@/config/strings';
 import { toast } from 'react-toastify';
 
@@ -78,7 +78,13 @@ export default function SettingsPage() {
     : null;
 
   useEffect(() => {
-    if (settingsQ.data) setForm(settingsQ.data);
+    if (settingsQ.data) {
+      setForm({
+        ...settingsQ.data,
+        daily_target_taka: fromPaisa(settingsQ.data.daily_target ?? 250000),
+        weekly_target_taka: fromPaisa(settingsQ.data.weekly_target ?? 2100000),
+      });
+    }
   }, [settingsQ.data]);
 
   const saveSettings = useMutation({
@@ -172,6 +178,24 @@ export default function SettingsPage() {
           value={form.vat_percent}
           onChange={(e) => setForm((s) => ({ ...s, vat_percent: Number(e.target.value) }))}
         />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Input
+            label="Daily Sales Target (৳)"
+            type="number"
+            min="0"
+            step="0.01"
+            value={form.daily_target_taka}
+            onChange={(e) => setForm((s) => ({ ...s, daily_target_taka: e.target.value }))}
+          />
+          <Input
+            label="Weekly Sales Target (৳)"
+            type="number"
+            min="0"
+            step="0.01"
+            value={form.weekly_target_taka}
+            onChange={(e) => setForm((s) => ({ ...s, weekly_target_taka: e.target.value }))}
+          />
+        </div>
         <Input
           label={t.settings.receiptFooter}
           value={form.receipt_footer}
@@ -185,7 +209,17 @@ export default function SettingsPage() {
           />
           {t.settings.bengaliDigits}
         </label>
-        <Button onClick={() => saveSettings.mutate(form)} disabled={saveSettings.isPending}>
+        <Button
+          onClick={() => {
+            const { daily_target_taka, weekly_target_taka, ...rest } = form;
+            saveSettings.mutate({
+              ...rest,
+              daily_target: toPaisa(daily_target_taka),
+              weekly_target: toPaisa(weekly_target_taka),
+            });
+          }}
+          disabled={saveSettings.isPending}
+        >
           {t.common.save}
         </Button>
       </section>

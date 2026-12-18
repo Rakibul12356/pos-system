@@ -1,7 +1,10 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Area,
   AreaChart,
+  Bar,
+  BarChart,
   CartesianGrid,
   Cell,
   Pie,
@@ -21,28 +24,42 @@ import {
   CalendarDays,
   CreditCard,
   Package,
+  Pencil,
   Receipt,
   ShoppingCart,
   TrendingUp,
   Users,
   Wallet,
 } from 'lucide-react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'react-toastify';
 import { ErrorState } from '@/components/common/ErrorState';
 import { Badge } from '@/components/ui/Badge';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Modal } from '@/components/ui/Modal';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useAuthStore } from '@/store/authStore';
 import api from '@/lib/axios';
-import { cn, formatDhaka, formatTaka, toBengaliDigits } from '@/lib/utils';
+import { cn, formatDhaka, formatTaka, fromPaisa, toBengaliDigits, toPaisa } from '@/lib/utils';
 import { t } from '@/config/strings';
 import { useDashboard } from '@/hooks/dashboard/useDashboard';
 
 const PAY_COLORS = {
-  cash: '#059669',
+  cash: '#22c55e',
   bkash: '#e11d48',
   card: '#2563eb',
   due: '#d97706',
 };
+
+const SALES_RANGES = [
+  { value: '7d', label: 'Last 7 days' },
+  { value: '15d', label: 'Last 15 days' },
+  { value: '30d', label: 'Last 30 days' },
+  { value: '3m', label: 'Last 3 months' },
+  { value: '6m', label: 'Last 6 months' },
+  { value: '12m', label: 'Last 12 months' },
+];
 
 function deltaPercent(today, yesterday) {
   if (!yesterday) return today > 0 ? 100 : 0;
@@ -98,15 +115,69 @@ function Panel({ title, action, children, className }) {
   );
 }
 
+function SalesDiffTooltip({ active, payload, label, fmt }) {
+  if (!active || !payload?.length) return null;
+  const row = payload[0]?.payload;
+  const diff = (row?.total || 0) - (row?.target || 0);
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-2.5 text-xs shadow-lg">
+      <div className="mb-1.5 flex items-center justify-between gap-3">
+        <span className="font-semibold text-slate-700">{label}</span>
+        <span
+          className={cn(
+            'rounded-md px-2 py-0.5 font-bold text-white',
+            diff >= 0 ? 'bg-brand-500' : 'bg-rose-500',
+          )}
+        >
+          {diff >= 0 ? `+${fmt(diff)}` : `-${fmt(Math.abs(diff))}`}
+        </span>
+      </div>
+      <div className="space-y-1">
+        <div className="flex items-center justify-between gap-4 text-slate-600">
+          <span className="flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-amber-500" />
+            Target
+          </span>
+          <span className="font-semibold text-slate-900">{fmt(row?.target || 0)}</span>
+        </div>
+        <div className="flex items-center justify-between gap-4 text-slate-600">
+          <span className="flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-brand-500" />
+            Sales
+          </span>
+          <span className="font-semibold text-slate-900">{fmt(row?.total || 0)}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function DashboardPage() {
+  const qc = useQueryClient();
   const user = useAuthStore((s) => s.user);
-  const { data, isLoading, isError, refetch } = useDashboard();
+  const [salesRange, setSalesRange] = useState('7d');
+  const [diffRange, setDiffRange] = useState('7d');
+  const [targetType, setTargetType] = useState('daily');
+  const [targetOpen, setTargetOpen] = useState(false);
+  const [targetForm, setTargetForm] = useState({ daily: '2500', weekly: '21000' });
+  const { data, isLoading, isError, refetch } = useDashboard(salesRange, diffRange);
   const settingsQ = useQuery({
     queryKey: ['settings'],
     queryFn: async () => (await api.get('/settings')).data,
   });
+  const saveTargets = useMutation({
+    mutationFn: async (payload) => (await api.put('/settings', payload)).data,
+    onSuccess: () => {
+      toast.success(t.common.success);
+      qc.invalidateQueries({ queryKey: ['settings'] });
+      setTargetOpen(false);
+    },
+    onError: (err) => toast.error(err.response?.data?.message || t.common.error),
+  });
   const bengali = !!settingsQ.data?.bengali_digits;
   const shopName = settingsQ.data?.shop_name || t.appName;
+  const dailyTarget = settingsQ.data?.daily_target ?? 250000;
+  const weeklyTarget = settingsQ.data?.weekly_target ?? 2100000;
 
   if (isLoading) {
     return (
@@ -127,11 +198,29 @@ export default function DashboardPage() {
   const fmt = (v) => formatTaka(v, { bengali });
   const num = (v) => (bengali ? toBengaliDigits(v) : String(v));
   const salesTrend = deltaPercent(data.today_sales, data.yesterday_sales);
+  const activeRangeLabel = SALES_RANGES.find((r) => r.value === salesRange)?.label || 'Last 7 days';
   const chartData = (data.sales_chart || []).map((r) => ({
     ...r,
-    label: r.date.slice(5),
+    label: r.label || r.date.slice(5),
     display: r.total / 100,
   }));
+  const isMonthlyDiff = diffRange === '3m' || diffRange === '6m' || diffRange === '12m';
+  const perDayTarget = targetType === 'weekly' ? Math.round(weeklyTarget / 7) : dailyTarget;
+  const diffChartData = (data.sales_diff_chart || []).map((r) => {
+    let target = perDayTarget;
+    if (isMonthlyDiff) {
+      const [y, m] = r.date.split('-').map(Number);
+      const daysInMonth = new Date(y, m, 0).getDate();
+      target = Math.round((targetType === 'weekly' ? weeklyTarget / 7 : dailyTarget) * daysInMonth);
+    }
+    return {
+      ...r,
+      label: r.label || r.shortLabel || r.date.slice(5),
+      target,
+      targetDisplay: target / 100,
+      salesDisplay: r.total / 100,
+    };
+  });
   const maxTopQty = Math.max(...(data.top_products || []).map((p) => p.qty), 1);
   const paymentTotal = (data.payment_mix || []).reduce((s, p) => s + p.amount, 0) || 1;
 
@@ -145,7 +234,7 @@ export default function DashboardPage() {
   return (
     <div className="space-y-5">
       {/* Hero */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-800 via-emerald-700 to-teal-700 p-5 text-white shadow-sm sm:p-6">
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-brand-600 via-brand-600 to-brand-500 p-5 text-white shadow-sm sm:p-6">
         <div
           className="pointer-events-none absolute inset-0 opacity-30"
           style={{
@@ -155,13 +244,13 @@ export default function DashboardPage() {
         />
         <div className="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <p className="text-sm font-medium text-emerald-100/90">
+            <p className="text-sm font-medium text-white/90">
               {t.dashboard.welcome}
               {user?.name ? `, ${user.name.split(' ')[0]}` : ''}
             </p>
             <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">{shopName}</h1>
-            <p className="mt-2 max-w-xl text-sm text-emerald-50/85">{t.dashboard.subtitle}</p>
-            <div className="mt-4 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs font-medium text-emerald-50 backdrop-blur">
+            <p className="mt-2 max-w-xl text-sm text-white/85">{t.dashboard.subtitle}</p>
+            <div className="mt-4 inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1.5 text-xs font-medium text-white backdrop-blur">
               <CalendarDays className="h-3.5 w-3.5" />
               {formatDhaka(new Date(), 'EEEE, dd MMM yyyy')}
             </div>
@@ -253,14 +342,31 @@ export default function DashboardPage() {
 
       {/* Chart + payment */}
       <div className="grid gap-4 xl:grid-cols-3">
-        <Panel title={t.dashboard.salesChart} className="xl:col-span-2">
+        <Panel
+          title={`Sales trend (${activeRangeLabel.replace('Last ', '')})`}
+          action={
+            <select
+              aria-label="Sales trend range"
+              className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none transition hover:border-brand-300 focus:border-brand-500"
+              value={salesRange}
+              onChange={(e) => setSalesRange(e.target.value)}
+            >
+              {SALES_RANGES.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          }
+          className="xl:col-span-2"
+        >
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={chartData}>
                 <defs>
                   <linearGradient id="salesFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#059669" stopOpacity={0.4} />
-                    <stop offset="100%" stopColor="#059669" stopOpacity={0.02} />
+                    <stop offset="0%" stopColor="#22c55e" stopOpacity={0.38} />
+                    <stop offset="100%" stopColor="#22c55e" stopOpacity={0.02} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -280,7 +386,7 @@ export default function DashboardPage() {
                 <Area
                   type="monotone"
                   dataKey="display"
-                  stroke="#059669"
+                  stroke="#22c55e"
                   strokeWidth={2.5}
                   fill="url(#salesFill)"
                 />
@@ -330,6 +436,116 @@ export default function DashboardPage() {
           </ul>
         </Panel>
       </div>
+
+      {/* Sales Difference */}
+      <Panel
+        title={
+          <div className="flex flex-wrap items-center gap-2">
+            <span>Sales Difference</span>
+            <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">
+              {targetType === 'weekly'
+                ? `Weekly: ${fmt(weeklyTarget)} (${fmt(perDayTarget)}/day)`
+                : `Daily: ${fmt(dailyTarget)}/day`}
+            </span>
+          </div>
+        }
+        action={
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="hidden items-center gap-3 text-xs font-medium text-slate-500 sm:flex">
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm bg-amber-500" />
+                Target
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm bg-brand-500" />
+                Sales
+              </span>
+            </div>
+            <select
+              aria-label="Target type"
+              className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 outline-none transition hover:border-brand-300 focus:border-brand-500"
+              value={targetType}
+              onChange={(e) => setTargetType(e.target.value)}
+            >
+              <option value="daily">Daily Target</option>
+              <option value="weekly">Weekly Target</option>
+            </select>
+            {user?.role === 'admin' ? (
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-brand-300 hover:text-brand-700"
+                onClick={() => {
+                  setTargetForm({
+                    daily: String(fromPaisa(dailyTarget)),
+                    weekly: String(fromPaisa(weeklyTarget)),
+                  });
+                  setTargetOpen(true);
+                }}
+              >
+                <Pencil className="h-3 w-3" />
+                Set Target
+              </button>
+            ) : null}
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-medium text-slate-400">Show:</span>
+              <select
+                aria-label="Sales difference range"
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 outline-none transition hover:border-brand-300 focus:border-brand-500"
+                value={diffRange}
+                onChange={(e) => setDiffRange(e.target.value)}
+              >
+                {SALES_RANGES.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        }
+      >
+        <div className="h-72">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              data={diffChartData}
+              barSize={diffChartData.length <= 7 ? 38 : diffChartData.length <= 15 ? 20 : 10}
+              barGap={diffChartData.length <= 7 ? 6 : diffChartData.length <= 15 ? 4 : 2}
+              barCategoryGap="18%"
+            >
+              <CartesianGrid vertical={false} stroke="#f1f5f9" />
+              <XAxis
+                dataKey="label"
+                tick={{ fontSize: 12, fill: '#94a3b8' }}
+                axisLine={false}
+                tickLine={false}
+              />
+              <YAxis
+                tick={{ fontSize: 12, fill: '#94a3b8' }}
+                axisLine={false}
+                tickLine={false}
+                width={56}
+                tickFormatter={(v) => `৳${num(v)}`}
+              />
+              <Tooltip
+                cursor={{ fill: 'rgba(148, 163, 184, 0.08)' }}
+                content={<SalesDiffTooltip fmt={fmt} />}
+              />
+              <Bar
+                dataKey="targetDisplay"
+                name="Target"
+                fill="#f59e0b"
+                radius={[4, 4, 0, 0]}
+              />
+              <Bar
+                dataKey="salesDisplay"
+                name="Sales"
+                fill="#22c55e"
+                radius={[4, 4, 0, 0]}
+              />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </Panel>
 
       {/* Lists row */}
       <div className="grid gap-4 lg:grid-cols-3">
@@ -467,6 +683,46 @@ export default function DashboardPage() {
           </table>
         </div>
       </Panel>
+
+      <Modal open={targetOpen} onClose={() => setTargetOpen(false)} title="Sales Targets">
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            saveTargets.mutate({
+              daily_target: toPaisa(targetForm.daily),
+              weekly_target: toPaisa(targetForm.weekly),
+            });
+          }}
+        >
+          <Input
+            label="Daily Target (৳)"
+            type="number"
+            min="0"
+            step="0.01"
+            value={targetForm.daily}
+            onChange={(e) => setTargetForm((s) => ({ ...s, daily: e.target.value }))}
+            required
+          />
+          <Input
+            label="Weekly Target (৳)"
+            type="number"
+            min="0"
+            step="0.01"
+            value={targetForm.weekly}
+            onChange={(e) => setTargetForm((s) => ({ ...s, weekly: e.target.value }))}
+            required
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setTargetOpen(false)}>
+              {t.common.cancel}
+            </Button>
+            <Button type="submit" disabled={saveTargets.isPending}>
+              {t.common.save}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

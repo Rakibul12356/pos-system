@@ -159,18 +159,62 @@ export async function localRequest(method, url, body, config = {}) {
         unit: p.unit,
       }));
 
-    const sales_chart = [];
-    for (let i = 6; i >= 0; i -= 1) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      const key = dhakaKey(d);
-      const daySales = activeSales.filter((s) => saleDate(s) === key);
-      sales_chart.push({
-        date: key,
-        total: sumTotal(daySales),
-        orders: daySales.length,
-      });
-    }
+    const sumCost = (list) =>
+      list.reduce(
+        (sum, sale) => sum + sale.items.reduce((c, i) => c + i.cost_price * i.qty, 0),
+        0,
+      );
+
+    const buildSeries = (rangeVal) => {
+      const rows = [];
+      if (rangeVal === '3m' || rangeVal === '6m' || rangeVal === '12m') {
+        const months = rangeVal === '3m' ? 3 : rangeVal === '6m' ? 6 : 12;
+        const [year, month] = today.split('-').map(Number);
+        for (let i = months - 1; i >= 0; i -= 1) {
+          const d = new Date(Date.UTC(year, month - 1 - i, 1));
+          const monthKey = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+          const label = new Intl.DateTimeFormat('en-US', {
+            month: 'short',
+            year: '2-digit',
+            timeZone: 'UTC',
+          }).format(d);
+          const monthSales = activeSales.filter((s) => saleDate(s).startsWith(monthKey));
+          rows.push({
+            date: monthKey,
+            label,
+            total: sumTotal(monthSales),
+            cost: sumCost(monthSales),
+            orders: monthSales.length,
+          });
+        }
+        return rows;
+      }
+
+      const days = rangeVal === '15d' ? 15 : rangeVal === '30d' ? 30 : 7;
+      for (let i = days - 1; i >= 0; i -= 1) {
+        const d = new Date();
+        d.setDate(d.getDate() - i);
+        const key = dhakaKey(d);
+        const [y, mth, dayNum] = key.split('-').map(Number);
+        const shortLabel = new Intl.DateTimeFormat('en-US', {
+          month: 'short',
+          day: 'numeric',
+          timeZone: 'UTC',
+        }).format(new Date(Date.UTC(y, mth - 1, dayNum)));
+        const daySales = activeSales.filter((s) => saleDate(s) === key);
+        rows.push({
+          date: key,
+          shortLabel,
+          total: sumTotal(daySales),
+          cost: sumCost(daySales),
+          orders: daySales.length,
+        });
+      }
+      return rows;
+    };
+
+    const sales_chart = buildSeries(String(params.range || '7d'));
+    const sales_diff_chart = buildSeries(String(params.diffRange || '7d'));
 
     const tally = {};
     activeSales.forEach((sale) => {
@@ -219,6 +263,7 @@ export async function localRequest(method, url, body, config = {}) {
       low_stock_count: low_stock.length,
       low_stock,
       sales_chart,
+      sales_diff_chart,
       top_products: Object.values(tally)
         .sort((a, b) => b.qty - a.qty)
         .slice(0, 6),
@@ -1051,7 +1096,11 @@ export async function localRequest(method, url, body, config = {}) {
   // Settings / users
   if (m === 'get' && path === '/settings') {
     requireUser(headers);
-    return ok(db.settings);
+    return ok({
+      daily_target: 250000,
+      weekly_target: 2100000,
+      ...db.settings,
+    });
   }
   if (m === 'put' && path === '/settings') {
     const user = requireUser(headers);

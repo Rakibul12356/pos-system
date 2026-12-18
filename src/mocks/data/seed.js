@@ -159,6 +159,8 @@ export function createSeedDb() {
     vat_percent: 5,
     receipt_footer: 'Thank you — visit Dokaan Mart again',
     bengali_digits: false,
+    daily_target: 250000,
+    weekly_target: 2100000,
     branch_id: BRANCH,
   };
 
