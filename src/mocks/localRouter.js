@@ -251,7 +251,89 @@ export async function localRequest(method, url, body, config = {}) {
   // Categories
   if (m === 'get' && path === '/categories') {
     requireUser(headers);
-    return ok(db.categories);
+    return ok(
+      db.categories.map((c) => ({
+        ...c,
+        parent_id: c.parent_id || null,
+      })),
+    );
+  }
+  if (m === 'post' && path === '/categories') {
+    const actor = requireUser(headers);
+    if (actor.role !== 'admin') err('Forbidden', 403);
+    const name = String(body.name || '').trim();
+    if (!name) err('Category name is required', 400);
+    const parentId = body.parent_id || null;
+    if (parentId) {
+      const parent = db.categories.find((c) => c.id === parentId);
+      if (!parent) err('Parent category not found', 404);
+      if (parent.parent_id) err('Subcategory cannot have its own subcategory', 400);
+    }
+    const dup = db.categories.find(
+      (c) =>
+        (c.parent_id || null) === parentId &&
+        c.name.toLowerCase() === name.toLowerCase(),
+    );
+    if (dup) err('Category already exists', 400);
+    const category = {
+      id: uid('cat'),
+      name,
+      parent_id: parentId,
+      sort: db.categories.length + 1,
+    };
+    db.categories.push(category);
+    persist();
+    return ok(category, 201);
+  }
+  {
+    const p = match(path, '/categories/:id');
+    if (m === 'put' && p) {
+      const actor = requireUser(headers);
+      if (actor.role !== 'admin') err('Forbidden', 403);
+      const idx = db.categories.findIndex((c) => c.id === p.id);
+      if (idx < 0) err('Not found', 404);
+      const name = String(body.name ?? db.categories[idx].name).trim();
+      if (!name) err('Category name is required', 400);
+      const parentId =
+        body.parent_id === undefined ? db.categories[idx].parent_id || null : body.parent_id || null;
+      if (parentId === p.id) err('Category cannot be its own parent', 400);
+      const hasChildren = db.categories.some((c) => c.parent_id === p.id);
+      if (hasChildren && parentId) err('Category with subcategories cannot become a subcategory', 400);
+      if (parentId) {
+        const parent = db.categories.find((c) => c.id === parentId);
+        if (!parent) err('Parent category not found', 404);
+        if (parent.parent_id) err('Subcategory cannot have its own subcategory', 400);
+      }
+      const dup = db.categories.find(
+        (c) =>
+          c.id !== p.id &&
+          (c.parent_id || null) === parentId &&
+          c.name.toLowerCase() === name.toLowerCase(),
+      );
+      if (dup) err('Category already exists', 400);
+      db.categories[idx] = {
+        ...db.categories[idx],
+        name,
+        parent_id: parentId,
+      };
+      persist();
+      return ok(db.categories[idx]);
+    }
+    if (m === 'delete' && p) {
+      const actor = requireUser(headers);
+      if (actor.role !== 'admin') err('Forbidden', 403);
+      const idx = db.categories.findIndex((c) => c.id === p.id);
+      if (idx < 0) err('Not found', 404);
+      if (db.categories.some((c) => c.parent_id === p.id)) {
+        err('Remove subcategories first', 400);
+      }
+      if (db.products.some((pr) => pr.category_id === p.id || pr.subcategory_id === p.id)) {
+        err('Category is used by products', 400);
+      }
+      db.categories.splice(idx, 1);
+      persist();
+      return ok({ ok: true });
+    }
   }
 
   // Products barcode
@@ -264,6 +346,9 @@ export async function localRequest(method, url, body, config = {}) {
       return ok({
         ...product,
         category_name: db.categories.find((c) => c.id === product.category_id)?.name,
+        subcategory_name: product.subcategory_id
+          ? db.categories.find((c) => c.id === product.subcategory_id)?.name || null
+          : null,
       });
     }
   }
@@ -288,7 +373,9 @@ export async function localRequest(method, url, body, config = {}) {
           (p.barcodes || []).some((b) => b.includes(q)),
       );
     }
-    if (category) list = list.filter((p) => p.category_id === category);
+    if (category) {
+      list = list.filter((p) => p.category_id === category || p.subcategory_id === category);
+    }
     if (active === 'true') list = list.filter((p) => p.active);
     if (active === 'false') list = list.filter((p) => !p.active);
     if (stockStatus === 'in') list = list.filter((p) => p.stock > p.min_stock);
@@ -306,6 +393,9 @@ export async function localRequest(method, url, body, config = {}) {
     const data = list.slice(start, start + pageSize).map((p) => ({
       ...p,
       category_name: db.categories.find((c) => c.id === p.category_id)?.name,
+      subcategory_name: p.subcategory_id
+        ? db.categories.find((c) => c.id === p.subcategory_id)?.name || null
+        : null,
     }));
     return ok({ data, total, page, pageSize });
   }
@@ -327,6 +417,7 @@ export async function localRequest(method, url, body, config = {}) {
       db.products[idx] = {
         ...db.products[idx],
         ...body,
+        subcategory_id: body.subcategory_id || null,
         id: p.id,
         updated_at: new Date().toISOString(),
       };
@@ -344,6 +435,7 @@ export async function localRequest(method, url, body, config = {}) {
       id: uid('prd'),
       name: body.name,
       category_id: body.category_id,
+      subcategory_id: body.subcategory_id || null,
       brand: body.brand || '',
       unit: body.unit || 'pc',
       cost_price: Number(body.cost_price) || 0,

@@ -1,11 +1,14 @@
-import { Menu, Wifi } from 'lucide-react';
+import { Menu, PanelLeftOpen, Wifi } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useAuthStore } from '@/store/authStore';
+import { useUiStore } from '@/hooks/useUiStore';
 import { t } from '@/config/strings';
 import { formatDhaka } from '@/lib/utils';
 
 export function Topbar({ onMenu }) {
   const user = useAuthStore((s) => s.user);
+  const collapsed = useUiStore((s) => s.sidebarCollapsed);
+  const toggleSidebar = useUiStore((s) => s.toggleSidebar);
   const [now, setNow] = useState(new Date());
 
   useEffect(() => {
@@ -24,6 +27,16 @@ export function Topbar({ onMenu }) {
         >
           <Menu className="h-5 w-5" />
         </button>
+        {collapsed ? (
+          <button
+            type="button"
+            className="btn-ghost hidden p-2 lg:inline-flex"
+            onClick={toggleSidebar}
+            aria-label="Expand sidebar"
+          >
+            <PanelLeftOpen className="h-4 w-4" />
+          </button>
+        ) : null}
         <p className="hidden truncate text-sm font-medium text-slate-500 md:block">
           {formatDhaka(now, 'MMM d, yyyy · hh:mm a')}
         </p>

@@ -137,7 +137,7 @@ export function PaymentModal({
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-2">
               <Select
-                label="১"
+                label="Payment 1"
                 value={splitA.method}
                 onChange={(e) => setSplitA((s) => ({ ...s, method: e.target.value }))}
               >
@@ -155,7 +155,7 @@ export function PaymentModal({
             </div>
             <div className="space-y-2">
               <Select
-                label="২"
+                label="Payment 2"
                 value={splitB.method}
                 onChange={(e) => setSplitB((s) => ({ ...s, method: e.target.value }))}
               >

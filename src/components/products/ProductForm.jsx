@@ -27,6 +27,7 @@ const num = (min = 0) =>
 const schema = z.object({
   name: z.string().trim().min(1, t.common.required),
   category_id: z.string().min(1, t.common.required),
+  subcategory_id: z.string().optional(),
   brand: z.string().optional(),
   unit: z.string().min(1, t.common.required),
   cost_price: num(0),
@@ -40,10 +41,13 @@ const schema = z.object({
 export function ProductForm({ initial, categories, suppliers, onSubmit, onCancel, loading }) {
   const [barcode, setBarcode] = useState(initial?.barcodes?.[0] || '');
   const [image, setImage] = useState(initial?.image || null);
+  const mainCategories = (categories || []).filter((c) => !c.parent_id);
   const {
     register,
     handleSubmit,
     reset,
+    watch,
+    setValue,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(schema),
@@ -51,7 +55,8 @@ export function ProductForm({ initial, categories, suppliers, onSubmit, onCancel
     reValidateMode: 'onChange',
     defaultValues: {
       name: '',
-      category_id: categories?.[0]?.id || '',
+      category_id: mainCategories?.[0]?.id || '',
+      subcategory_id: '',
       brand: '',
       unit: 'pc',
       cost_price: '',
@@ -68,6 +73,7 @@ export function ProductForm({ initial, categories, suppliers, onSubmit, onCancel
       reset({
         name: initial.name,
         category_id: initial.category_id,
+        subcategory_id: initial.subcategory_id || '',
         brand: initial.brand || '',
         unit: initial.unit,
         cost_price: fromPaisa(initial.cost_price),
@@ -82,9 +88,14 @@ export function ProductForm({ initial, categories, suppliers, onSubmit, onCancel
     }
   }, [initial, reset]);
 
+  const selectedCategoryId = watch('category_id');
+  const subcategories = (categories || []).filter((c) => c.parent_id === selectedCategoryId);
+  const categoryField = register('category_id');
+
   const submit = (values) => {
     onSubmit({
       ...values,
+      subcategory_id: values.subcategory_id || null,
       cost_price: Math.round(values.cost_price * 100),
       sale_price: Math.round(values.sale_price * 100),
       barcodes: barcode.trim() ? [barcode.trim()] : [],
@@ -124,8 +135,29 @@ export function ProductForm({ initial, categories, suppliers, onSubmit, onCancel
           error={errors.name?.message}
           {...register('name')}
         />
-        <Select label={`${t.common.category} *`} {...register('category_id')}>
-          {(categories || []).map((c) => (
+        <Select
+          label={`${t.common.category} *`}
+          name={categoryField.name}
+          ref={categoryField.ref}
+          onBlur={categoryField.onBlur}
+          onChange={(e) => {
+            categoryField.onChange(e);
+            setValue('subcategory_id', '');
+          }}
+        >
+          {mainCategories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </Select>
+        <Select
+          label={t.products.subcategory}
+          disabled={!subcategories.length}
+          {...register('subcategory_id')}
+        >
+          <option value="">—</option>
+          {subcategories.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
             </option>

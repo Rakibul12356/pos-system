@@ -183,6 +183,7 @@ export const t = {
     barcodeReady: 'Barcode ready to use',
     generateBarcode: 'Generate Barcode',
     saveProduct: 'Save Product',
+    subcategory: 'Subcategory',
   },
 
   inventory: {
@@ -273,6 +274,15 @@ export const t = {
     role: 'Role',
     disable: 'Disable',
     bengaliDigits: 'Bengali digits',
+    categories: 'Categories & subcategories',
+    addCategory: 'Add category',
+    addSubcategory: 'Add subcategory',
+    editCategory: 'Edit category',
+    parentCategory: 'Parent category',
+    noParent: 'None (Main category)',
+    categoryType: 'Type',
+    mainCategory: 'Category',
+    subcategory: 'Subcategory',
   },
 
   roles: {

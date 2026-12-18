@@ -1,9 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  createCategory,
   createProduct,
+  deleteCategory,
   fetchCategories,
   fetchProductByBarcode,
   fetchProducts,
+  updateCategory,
   updateProduct,
 } from '@/api/productsApi';
 import { toast } from 'react-toastify';
@@ -56,6 +59,45 @@ export function useUpdateProduct() {
     mutationFn: ({ id, payload }) => updateProduct(id, payload),
     onSuccess: () => {
       toast.success(t.common.success);
+      qc.invalidateQueries({ queryKey: productKeys.all });
+    },
+    onError: (err) => toast.error(err.response?.data?.message || t.common.error),
+  });
+}
+
+export function useCreateCategory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: createCategory,
+    onSuccess: () => {
+      toast.success(t.common.success);
+      qc.invalidateQueries({ queryKey: productKeys.categories });
+      qc.invalidateQueries({ queryKey: productKeys.all });
+    },
+    onError: (err) => toast.error(err.response?.data?.message || t.common.error),
+  });
+}
+
+export function useUpdateCategory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, payload }) => updateCategory(id, payload),
+    onSuccess: () => {
+      toast.success(t.common.success);
+      qc.invalidateQueries({ queryKey: productKeys.categories });
+      qc.invalidateQueries({ queryKey: productKeys.all });
+    },
+    onError: (err) => toast.error(err.response?.data?.message || t.common.error),
+  });
+}
+
+export function useDeleteCategory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: deleteCategory,
+    onSuccess: () => {
+      toast.success(t.common.success);
+      qc.invalidateQueries({ queryKey: productKeys.categories });
       qc.invalidateQueries({ queryKey: productKeys.all });
     },
     onError: (err) => toast.error(err.response?.data?.message || t.common.error),

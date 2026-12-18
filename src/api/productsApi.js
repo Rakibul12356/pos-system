@@ -38,3 +38,21 @@ export async function fetchCategories() {
   const { data } = await api.get('/categories');
   return data;
 }
+
+/** Create category or subcategory. */
+export async function createCategory(payload) {
+  const { data } = await api.post('/categories', payload);
+  return data;
+}
+
+/** Update category or subcategory. */
+export async function updateCategory(id, payload) {
+  const { data } = await api.put(`/categories/${id}`, payload);
+  return data;
+}
+
+/** Delete category or subcategory. */
+export async function deleteCategory(id) {
+  const { data } = await api.delete(`/categories/${id}`);
+  return data;
+}

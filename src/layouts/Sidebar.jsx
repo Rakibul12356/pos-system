@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom';
-import { PanelLeftClose, PanelLeftOpen, ShoppingCart, LogOut, Store } from 'lucide-react';
+import { PanelLeftClose, ShoppingCart, LogOut, Store } from 'lucide-react';
 import { NAV_ITEMS } from '@/config/nav';
 import { tKey, t } from '@/config/strings';
 import { hasPermission } from '@/config/permissions';
@@ -20,38 +20,36 @@ export function Sidebar({ onNavigate, forceExpanded = false }) {
   return (
     <aside
       className={cn(
-        'flex h-full flex-col text-white transition-[width] duration-200',
+        'flex h-full flex-col bg-brand-600 text-white transition-[width] duration-200',
         isCollapsed ? 'w-[4.75rem]' : 'w-[16rem]',
       )}
-      style={{
-        background: 'linear-gradient(180deg, #064e3b 0%, #065f46 45%, #047857 100%)',
-      }}
     >
       <div
         className={cn(
-          'flex items-center gap-3 border-b border-white/10',
-          isCollapsed ? 'flex-col px-2 py-4' : 'px-4 py-5',
+          'flex h-14 shrink-0 items-center border-b border-white/10',
+          isCollapsed ? 'justify-center px-2' : 'gap-3 px-4',
         )}
       >
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-400 text-white shadow-sm">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/20 text-white shadow-sm">
           <ShoppingCart className="h-5 w-5" />
         </div>
         {!isCollapsed ? (
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-lg font-extrabold tracking-tight text-white">
-              {env.appName}
-            </p>
-            <p className="truncate text-[11px] text-emerald-100/80">Smart Shop, Smart Business</p>
-          </div>
+          <>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-lg font-extrabold tracking-tight text-white">
+                {env.appName}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="hidden rounded-lg p-1.5 text-white/90 hover:bg-white/15 lg:inline-flex"
+              onClick={toggleSidebar}
+              aria-label="Collapse sidebar"
+            >
+              <PanelLeftClose className="h-4 w-4" />
+            </button>
+          </>
         ) : null}
-        <button
-          type="button"
-          className="hidden rounded-lg p-1.5 text-emerald-100 hover:bg-white/10 lg:inline-flex"
-          onClick={toggleSidebar}
-          aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-        >
-          {isCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
-        </button>
       </div>
 
       <nav className="flex-1 space-y-1.5 overflow-y-auto p-3" aria-label="Main">
@@ -70,12 +68,12 @@ export function Sidebar({ onNavigate, forceExpanded = false }) {
                   'flex items-center rounded-xl py-2.5 text-sm font-semibold transition',
                   isCollapsed ? 'justify-center px-2' : 'gap-3 px-3',
                   isActive
-                    ? 'bg-brand-400 text-white shadow-sm'
-                    : 'text-emerald-50 hover:bg-white/10',
+                    ? 'bg-white text-brand-600 shadow-sm'
+                    : 'text-white/95 hover:bg-white/15',
                 )
               }
             >
-              <Icon className="h-4 w-4 shrink-0" />
+              <Icon className="h-5 w-5 shrink-0" />
               {!isCollapsed ? <span className="truncate">{label}</span> : null}
             </NavLink>
           );
@@ -84,15 +82,15 @@ export function Sidebar({ onNavigate, forceExpanded = false }) {
 
       <div className={cn('mt-auto space-y-3 border-t border-white/10 p-3', isCollapsed && 'px-2')}>
         {!isCollapsed ? (
-          <div className="rounded-2xl bg-black/20 p-3">
+          <div className="rounded-2xl bg-black/15 p-3">
             <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/15">
                 <Store className="h-4 w-4" />
               </div>
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-white">Dokaan Mart</p>
-                <p className="flex items-center gap-1.5 text-xs text-emerald-100">
-                  <span className="h-2 w-2 rounded-full bg-brand-300" />
+                <p className="flex items-center gap-1.5 text-xs text-white/90">
+                  <span className="h-2 w-2 rounded-full bg-white" />
                   Online
                 </p>
               </div>
@@ -102,12 +100,12 @@ export function Sidebar({ onNavigate, forceExpanded = false }) {
 
         {!isCollapsed ? (
           <div className="flex items-center gap-2 px-1">
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-400 text-sm font-bold text-white">
+            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/20 text-sm font-bold text-white">
               {(user?.name || 'U').charAt(0)}
             </div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-semibold text-white">{user?.name}</p>
-              <p className="truncate text-xs text-emerald-100/80">{t.roles[user?.role] || user?.role}</p>
+              <p className="truncate text-xs text-white/85">{t.roles[user?.role] || user?.role}</p>
             </div>
           </div>
         ) : null}

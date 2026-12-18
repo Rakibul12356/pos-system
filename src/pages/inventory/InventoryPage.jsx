@@ -163,8 +163,15 @@ export default function InventoryPage() {
         accessorKey: 'category_name',
         header: t.common.category,
         enableSorting: false,
-        cell: ({ getValue }) => (
-          <Badge tone={categoryTone(getValue())}>{getValue() || '—'}</Badge>
+        cell: ({ row, getValue }) => (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge tone={categoryTone(getValue())}>{getValue() || '—'}</Badge>
+            {row.original.subcategory_name ? (
+              <span className="text-xs font-medium text-slate-500">
+                / {row.original.subcategory_name}
+              </span>
+            ) : null}
+          </div>
         ),
       },
       {
@@ -330,11 +337,20 @@ export default function InventoryPage() {
             }}
           >
             <option value="">{t.common.all}</option>
-            {(categoriesQ.data || []).map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
+            {(categoriesQ.data || [])
+              .filter((c) => !c.parent_id)
+              .flatMap((parent) => [
+                <option key={parent.id} value={parent.id}>
+                  {parent.name}
+                </option>,
+                ...(categoriesQ.data || [])
+                  .filter((sub) => sub.parent_id === parent.id)
+                  .map((sub) => (
+                    <option key={sub.id} value={sub.id}>
+                      ↳ {sub.name}
+                    </option>
+                  )),
+              ])}
           </select>
           <select
             className="input h-10 w-auto min-w-[9rem] shrink-0"

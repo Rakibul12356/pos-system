@@ -94,7 +94,7 @@ export function DataTable({
         <table className="min-w-full text-left text-sm">
           <thead>
             {table.getHeaderGroups().map((hg) => (
-              <tr key={hg.id} className="bg-slate-600 text-white">
+              <tr key={hg.id} className="bg-brand-500 text-white">
                 {hg.headers.map((header) => {
                   const canSort = header.column.columnDef.enableSorting !== false && onSort;
                   const id = header.column.id;

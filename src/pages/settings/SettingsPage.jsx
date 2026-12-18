@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Plus, Trash2 } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -7,7 +8,14 @@ import { Select } from '@/components/ui/Select';
 import { DataTable } from '@/components/common/DataTable';
 import { Modal } from '@/components/ui/Modal';
 import { Badge } from '@/components/ui/Badge';
+import {
+  useCategories,
+  useCreateCategory,
+  useDeleteCategory,
+  useUpdateCategory,
+} from '@/hooks/products/useProducts';
 import api from '@/lib/axios';
+import { cn } from '@/lib/utils';
 import { t } from '@/config/strings';
 import { toast } from 'react-toastify';
 
@@ -21,6 +29,10 @@ export default function SettingsPage() {
     password: '',
     role: 'cashier',
   });
+  const [selectedCatId, setSelectedCatId] = useState('');
+  const [catOpen, setCatOpen] = useState(false);
+  const [editingCat, setEditingCat] = useState(null);
+  const [catForm, setCatForm] = useState({ name: '', parent_id: '' });
 
   const settingsQ = useQuery({
     queryKey: ['settings'],
@@ -31,6 +43,39 @@ export default function SettingsPage() {
     queryKey: ['users'],
     queryFn: async () => (await api.get('/users')).data,
   });
+  const categoriesQ = useCategories();
+  const createCategory = useCreateCategory();
+  const updateCategory = useUpdateCategory();
+  const deleteCategory = useDeleteCategory();
+
+  const mainCategories = useMemo(
+    () => (categoriesQ.data || []).filter((c) => !c.parent_id),
+    [categoriesQ.data],
+  );
+
+  const activeCategoryId = mainCategories.some((c) => c.id === selectedCatId)
+    ? selectedCatId
+    : mainCategories[0]?.id || '';
+
+  const activeCategory = mainCategories.find((c) => c.id === activeCategoryId) || null;
+
+  const subCategories = useMemo(
+    () => (categoriesQ.data || []).filter((c) => c.parent_id === activeCategoryId),
+    [categoriesQ.data, activeCategoryId],
+  );
+
+  const openCategoryModal = ({ edit = null, parentId = '' } = {}) => {
+    setEditingCat(edit);
+    setCatForm({
+      name: edit?.name || '',
+      parent_id: edit ? edit.parent_id || '' : parentId,
+    });
+    setCatOpen(true);
+  };
+
+  const modalParentName = catForm.parent_id
+    ? mainCategories.find((c) => c.id === catForm.parent_id)?.name
+    : null;
 
   useEffect(() => {
     if (settingsQ.data) setForm(settingsQ.data);
@@ -145,6 +190,104 @@ export default function SettingsPage() {
         </Button>
       </section>
 
+      <div className="space-y-4">
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="mb-4 flex items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <h2 className="text-lg font-bold text-slate-900">{t.common.category}</h2>
+            <Button onClick={() => openCategoryModal()}>
+              <Plus className="h-4 w-4" />
+              Add Category
+            </Button>
+          </div>
+          {mainCategories.length ? (
+            <div className="flex flex-wrap gap-2.5">
+              {mainCategories.map((cat) => {
+                const isSelected = activeCategoryId === cat.id;
+                return (
+                  <div
+                    key={cat.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setSelectedCatId(cat.id)}
+                    onDoubleClick={() => openCategoryModal({ edit: cat })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setSelectedCatId(cat.id);
+                      }
+                    }}
+                    className={cn(
+                      'inline-flex cursor-pointer items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition',
+                      isSelected
+                        ? 'border border-brand-500 bg-brand-50 text-brand-700 ring-1 ring-brand-500/20'
+                        : 'border border-transparent bg-brand-50 text-brand-600 hover:border-brand-200 hover:bg-brand-100/70',
+                    )}
+                  >
+                    <span>{cat.name}</span>
+                    <button
+                      type="button"
+                      className="rounded p-0.5 text-brand-600 transition hover:bg-brand-100 hover:text-rose-600"
+                      aria-label={`${t.common.delete} ${cat.name}`}
+                      disabled={deleteCategory.isPending}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        deleteCategory.mutate(cat.id);
+                      }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-sm text-slate-400">No categories yet.</p>
+          )}
+        </section>
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="mb-4 flex items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">Sub-category</h2>
+              {activeCategory ? (
+                <p className="text-xs font-medium text-brand-600">{activeCategory.name}</p>
+              ) : null}
+            </div>
+            <Button
+              disabled={!activeCategoryId}
+              onClick={() => openCategoryModal({ parentId: activeCategoryId })}
+            >
+              <Plus className="h-4 w-4" />
+              Add Sub-category
+            </Button>
+          </div>
+          {subCategories.length ? (
+            <div className="flex flex-wrap gap-2.5">
+              {subCategories.map((sub) => (
+                <div
+                  key={sub.id}
+                  onDoubleClick={() => openCategoryModal({ edit: sub })}
+                  className="inline-flex items-center gap-2 rounded-lg border border-transparent bg-brand-50 px-3.5 py-2 text-sm font-medium text-brand-600 transition hover:border-brand-200"
+                >
+                  <span>{sub.name}</span>
+                  <button
+                    type="button"
+                    className="rounded p-0.5 text-brand-600 transition hover:bg-brand-100 hover:text-rose-600"
+                    aria-label={`${t.common.delete} ${sub.name}`}
+                    disabled={deleteCategory.isPending}
+                    onClick={() => deleteCategory.mutate(sub.id)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-slate-400">No sub-categories yet.</p>
+          )}
+        </section>
+      </div>
+
       <section>
         <div className="mb-3 flex items-center justify-between">
           <h2 className="font-semibold">{t.settings.users}</h2>
@@ -158,6 +301,64 @@ export default function SettingsPage() {
           onRetry={usersQ.refetch}
         />
       </section>
+
+      <Modal
+        open={catOpen}
+        onClose={() => setCatOpen(false)}
+        title={
+          editingCat
+            ? t.settings.editCategory
+            : catForm.parent_id
+              ? t.settings.addSubcategory
+              : t.settings.addCategory
+        }
+        subtitle={modalParentName ? `${t.common.category}: ${modalParentName}` : undefined}
+      >
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const payload = {
+              name: catForm.name.trim(),
+              parent_id: catForm.parent_id || null,
+            };
+            if (!payload.name) return;
+            if (editingCat) {
+              updateCategory.mutate(
+                { id: editingCat.id, payload },
+                { onSuccess: () => setCatOpen(false) },
+              );
+            } else {
+              createCategory.mutate(payload, {
+                onSuccess: (created) => {
+                  setCatOpen(false);
+                  if (!payload.parent_id && created?.id) {
+                    setSelectedCatId(created.id);
+                  }
+                },
+              });
+            }
+          }}
+        >
+          <Input
+            label={`${t.common.name} *`}
+            value={catForm.name}
+            onChange={(e) => setCatForm((s) => ({ ...s, name: e.target.value }))}
+            required
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setCatOpen(false)}>
+              {t.common.cancel}
+            </Button>
+            <Button
+              type="submit"
+              disabled={createCategory.isPending || updateCategory.isPending}
+            >
+              {t.common.save}
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       <Modal open={userOpen} onClose={() => setUserOpen(false)} title={t.settings.addUser}>
         <form

@@ -78,7 +78,7 @@ export default function PosPage() {
         setUnknownBarcode(code);
         setQuickProduct({
           name: '',
-          category_id: categoriesQ.data?.[0]?.id || '',
+          category_id: (categoriesQ.data || []).find((c) => !c.parent_id)?.id || '',
           brand: '',
           unit: 'pc',
           cost_price: 0,
@@ -315,11 +315,13 @@ export default function PosPage() {
               value={quickProduct.category_id}
               onChange={(e) => setQuickProduct((s) => ({ ...s, category_id: e.target.value }))}
             >
-              {(categoriesQ.data || []).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
+              {(categoriesQ.data || [])
+                .filter((c) => !c.parent_id)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
             </Select>
             <div className="grid grid-cols-2 gap-2">
               <Input
