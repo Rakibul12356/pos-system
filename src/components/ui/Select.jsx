@@ -1,6 +1,10 @@
+import { forwardRef } from 'react';
 import { cn } from '@/lib/utils';
 
-export function Select({ label, id, error, className, children, ...props }) {
+export const Select = forwardRef(function Select(
+  { label, id, error, className, children, ...props },
+  ref,
+) {
   const selectId = id || props.name;
   return (
     <div className="w-full">
@@ -10,6 +14,7 @@ export function Select({ label, id, error, className, children, ...props }) {
         </label>
       ) : null}
       <select
+        ref={ref}
         id={selectId}
         className={cn('input', error && 'border-rose-500', className)}
         {...props}
@@ -19,4 +24,4 @@ export function Select({ label, id, error, className, children, ...props }) {
       {error ? <p className="mt-1 text-xs text-rose-600">{error}</p> : null}
     </div>
   );
-}
+});

@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router';
+import { NavLink } from 'react-router-dom';
 import { PanelLeftClose, PanelLeftOpen, ShoppingCart, LogOut, Store } from 'lucide-react';
 import { NAV_ITEMS } from '@/config/nav';
 import { tKey, t } from '@/config/strings';

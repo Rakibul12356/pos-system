@@ -6,7 +6,7 @@ import {
   fetchProducts,
   updateProduct,
 } from '../api/productsApi';
-import { toast } from 'sonner';
+import { toast } from 'react-toastify';
 import { t } from '@/config/strings';
 
 export const productKeys = {

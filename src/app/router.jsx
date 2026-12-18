@@ -3,7 +3,7 @@ import {
   Route,
   createBrowserRouter,
   createRoutesFromElements,
-} from 'react-router';
+} from 'react-router-dom';
 import { ProtectedRoute, PublicOnlyRoute, RoleGuard } from './guards';
 import { RouteError } from './ErrorBoundary';
 import { PageSkeleton } from '@/components/ui/Skeleton';
@@ -13,7 +13,6 @@ const LoginPage = lazy(() => import('@/features/auth/pages/LoginPage'));
 const HomeRedirect = lazy(() => import('./HomeRedirect'));
 const DashboardPage = lazy(() => import('@/features/dashboard/pages/DashboardPage'));
 const PosPage = lazy(() => import('@/features/pos/pages/PosPage'));
-const ProductsPage = lazy(() => import('@/features/products/pages/ProductsPage'));
 const InventoryPage = lazy(() => import('@/features/inventory/pages/InventoryPage'));
 const CustomersPage = lazy(() => import('@/features/customers/pages/CustomersPage'));
 const CustomerDetailPage = lazy(() => import('@/features/customers/pages/CustomerDetailPage'));
@@ -68,16 +67,6 @@ export const router = createBrowserRouter(
               element={
                 <L>
                   <PosPage />
-                </L>
-              }
-            />
-          </Route>
-          <Route element={<RoleGuard permission="products" />}>
-            <Route
-              path="products"
-              element={
-                <L>
-                  <ProductsPage />
                 </L>
               }
             />

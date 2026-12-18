@@ -56,7 +56,9 @@ export const useCartStore = create((set, get) => ({
     });
   },
 
-  setBillDiscount: (billDiscount) => set({ billDiscount: Math.max(0, Number(billDiscount) || 0) }),
+  /** Bill discount as percent (0–100). */
+  setBillDiscount: (billDiscount) =>
+    set({ billDiscount: Math.min(100, Math.max(0, Number(billDiscount) || 0)) }),
   setVatEnabled: (vatEnabled) => set({ vatEnabled }),
   setCustomer: (customer) => set({ customer }),
   setSplitMode: (splitMode) => set({ splitMode }),
@@ -104,10 +106,20 @@ export const useCartStore = create((set, get) => ({
   totals: (vatPercent = 5) => {
     const items = get().items.map((i) => ({ ...i, line_total: lineTotal(i) }));
     const subtotal = items.reduce((s, i) => s + i.line_total, 0);
-    const discount = get().billDiscount;
+    const discountPercent = get().billDiscount;
+    const discount = Math.round((subtotal * discountPercent) / 100);
     const afterDiscount = Math.max(0, subtotal - discount);
     const vat = get().vatEnabled ? Math.round(afterDiscount * (vatPercent / 100)) : 0;
     const total = afterDiscount + vat;
-    return { items, subtotal, discount, vat, total, vatEnabled: get().vatEnabled };
+    return {
+      items,
+      subtotal,
+      discount,
+      discountPercent,
+      vat,
+      total,
+      vatEnabled: get().vatEnabled,
+    };
   },
 }));
+

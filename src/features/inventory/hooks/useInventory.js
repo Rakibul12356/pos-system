@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import api from '@/lib/axios';
-import { toast } from 'sonner';
+import { toast } from 'react-toastify';
 import { t } from '@/config/strings';
 import { productKeys } from '@/features/products/hooks/useProducts';
 

@@ -34,7 +34,7 @@ export function CartPanel({ vatPercent, bengali, payMethod, onPayMethodChange })
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto">
+      <ul className="no-scrollbar min-h-0 flex-1 space-y-2 overflow-y-auto">
         {summary.items.map((item) => (
           <li
             key={item.product_id}
@@ -92,15 +92,25 @@ export function CartPanel({ vatPercent, bengali, payMethod, onPayMethodChange })
       <div className="mt-3 space-y-3 border-t border-slate-200 pt-3">
         <div className="grid grid-cols-2 gap-2">
           <label className="block">
-            <span className="mb-1 block text-xs font-medium text-slate-500">{t.pos.billDiscount}</span>
-            <input
-              type="number"
-              min="0"
-              className="input h-9"
-              data-keep-focus="true"
-              value={billDiscount ? billDiscount / 100 : ''}
-              onChange={(e) => setBillDiscount(Math.round(Number(e.target.value || 0) * 100))}
-            />
+            <span className="mb-1 block text-xs font-medium text-slate-500">
+              {t.pos.billDiscount} (%)
+            </span>
+            <div className="relative">
+              <input
+                type="number"
+                min="0"
+                max="100"
+                step="1"
+                className="input h-9 pr-8"
+                data-keep-focus="true"
+                placeholder="0"
+                value={billDiscount || ''}
+                onChange={(e) => setBillDiscount(Number(e.target.value || 0))}
+              />
+              <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">
+                %
+              </span>
+            </div>
           </label>
           <label className="flex h-full items-end">
             <span className="flex h-9 w-full items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm">
@@ -121,7 +131,9 @@ export function CartPanel({ vatPercent, bengali, payMethod, onPayMethodChange })
             <span>{formatTaka(summary.subtotal, { bengali })}</span>
           </div>
           <div className="flex justify-between text-slate-500">
-            <span>Discount</span>
+            <span>
+              Discount{summary.discountPercent ? ` (${summary.discountPercent}%)` : ''}
+            </span>
             <span>-{formatTaka(summary.discount, { bengali })}</span>
           </div>
           <div className="flex justify-between text-slate-500">

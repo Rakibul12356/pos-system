@@ -17,15 +17,14 @@ Open http://localhost:5173
 | Role    | Email                 | Password     |
 |---------|-----------------------|--------------|
 | Admin   | admin@dokaan.local    | admin123     |
-| Manager | manager@dokaan.local  | manager123   |
 | Cashier | cashier@dokaan.local  | cashier123   |
 
 ## How mock data works
 
-- Seeded grocery data is created once and saved under `localStorage` key `dokaan-pos-db-v1`
+- Seeded grocery data is created once and saved under `localStorage` key `dokaan-pos-db-v2`
 - Feature `api/*.js` files still use `import api from '@/lib/axios'` — that client calls `src/mocks/localRouter.js` instead of the network
 - Sales, stock, customers, etc. persist across refresh
-- To reset demo data: clear site localStorage (or remove `dokaan-pos-db-v1`) and reload
+- To reset demo data: clear site localStorage (or remove `dokaan-pos-db-v2`) and reload
 
 ## Stack
 

@@ -8,7 +8,7 @@ import {
   paySupplier,
   receiveCustomerPayment,
 } from '../api/customersApi';
-import { toast } from 'sonner';
+import { toast } from 'react-toastify';
 import { t } from '@/config/strings';
 
 export const customerKeys = {

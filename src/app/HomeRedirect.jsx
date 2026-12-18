@@ -1,4 +1,4 @@
-import { Navigate } from 'react-router';
+import { Navigate } from 'react-router-dom';
 import { useAuthStore } from '@/features/auth/store/authStore';
 import DashboardPage from '@/features/dashboard/pages/DashboardPage';
 

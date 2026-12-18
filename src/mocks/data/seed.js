@@ -25,17 +25,6 @@ export function createSeedDb() {
       created_by: 'system',
     },
     {
-      id: 'usr_manager',
-      name: 'Sumaiya Manager',
-      email: 'manager@dokaan.local',
-      password: 'manager123',
-      role: 'manager',
-      active: true,
-      branch_id: BRANCH,
-      created_at: daysAgo(45),
-      created_by: 'usr_admin',
-    },
-    {
       id: 'usr_cashier',
       name: 'Karim Cashier',
       email: 'cashier@dokaan.local',
@@ -106,7 +95,7 @@ export function createSeedDb() {
       due_balance: 45000,
       branch_id: BRANCH,
       created_at: daysAgo(20),
-      created_by: 'usr_manager',
+      created_by: 'usr_admin',
     },
     {
       id: 'cus_3',
@@ -149,7 +138,7 @@ export function createSeedDb() {
       payable_balance: 120000,
       branch_id: BRANCH,
       created_at: daysAgo(35),
-      created_by: 'usr_manager',
+      created_by: 'usr_admin',
     },
     {
       id: 'sup_3',
@@ -180,7 +169,7 @@ export function createSeedDb() {
   const purchases = [];
   const returns = [];
   const cashbook = [];
-  const cashiers = ['usr_cashier', 'usr_manager', 'usr_admin'];
+  const cashiers = ['usr_cashier', 'usr_admin'];
 
   for (let day = 6; day >= 0; day--) {
     const salesCount = 3 + ((6 - day) % 3);
@@ -285,7 +274,7 @@ export function createSeedDb() {
       amount: 450000,
       note: 'Utility bill',
       branch_id: BRANCH,
-      created_by: 'usr_manager',
+      created_by: 'usr_admin',
       created_at: daysAgo(1, 11),
     },
     {

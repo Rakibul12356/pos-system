@@ -16,12 +16,6 @@ const schema = z.object({
 const DEMO = [
   { label: t.auth.demoAdmin, email: 'admin@dokaan.local', password: 'admin123', tone: 'primary' },
   {
-    label: t.auth.demoManager,
-    email: 'manager@dokaan.local',
-    password: 'manager123',
-    tone: 'secondary',
-  },
-  {
     label: t.auth.demoCashier,
     email: 'cashier@dokaan.local',
     password: 'cashier123',

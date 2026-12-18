@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react';
+import { Search, CalendarDays } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { DataTable } from '@/components/common/DataTable';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
+import { Badge } from '@/components/ui/Badge';
 import { useCreateReturn, useSales } from '../hooks/useSales';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import { formatDhaka, formatTaka } from '@/lib/utils';
+import { formatDhaka, formatTaka, todayDhaka } from '@/lib/utils';
 import { t } from '@/config/strings';
-import { todayDhaka } from '@/lib/utils';
 
 export default function SalesPage() {
   const [q, setQ] = useState('');
@@ -20,17 +21,26 @@ export default function SalesPage() {
   const [returnQty, setReturnQty] = useState({});
   const debounced = useDebouncedValue(q);
 
-  const filters = { q: debounced, page, pageSize: 10, from: from || undefined, to: to || undefined };
+  const pageSize = 10;
+  const filters = { q: debounced, page, pageSize, from: from || undefined, to: to || undefined };
   const salesQ = useSales(filters);
   const returnMut = useCreateReturn();
 
   const columns = useMemo(
     () => [
-      { accessorKey: 'invoice_no', header: t.sales.invoice },
+      {
+        accessorKey: 'invoice_no',
+        header: t.sales.invoice,
+        cell: ({ getValue }) => (
+          <span className="font-semibold text-slate-800">{getValue()}</span>
+        ),
+      },
       {
         accessorKey: 'created_at',
         header: t.common.date,
-        cell: ({ getValue }) => formatDhaka(getValue()),
+        cell: ({ getValue }) => (
+          <span className="text-slate-600">{formatDhaka(getValue())}</span>
+        ),
       },
       { accessorKey: 'cashier_name', header: t.sales.cashier },
       {
@@ -41,17 +51,30 @@ export default function SalesPage() {
       {
         accessorKey: 'total',
         header: t.common.total,
-        cell: ({ getValue }) => formatTaka(getValue()),
+        cell: ({ getValue }) => (
+          <span className="font-bold text-slate-900">{formatTaka(getValue())}</span>
+        ),
       },
-      { accessorKey: 'status', header: t.common.status },
+      {
+        accessorKey: 'status',
+        header: t.common.status,
+        cell: ({ getValue }) => {
+          const status = getValue();
+          return (
+            <Badge tone={status === 'completed' ? 'green' : status === 'returned' ? 'amber' : 'slate'}>
+              {status}
+            </Badge>
+          );
+        },
+      },
       {
         id: 'actions',
         header: t.common.actions,
         cell: ({ row }) =>
           row.original.status === 'completed' ? (
             <Button
-              variant="ghost"
-              className="px-2"
+              variant="secondary"
+              className="h-8 px-3 text-xs"
               onClick={() => {
                 setReturning(row.original);
                 const qty = {};
@@ -63,51 +86,97 @@ export default function SalesPage() {
             >
               {t.sales.returnItems}
             </Button>
-          ) : null,
+          ) : (
+            <span className="text-xs text-slate-400">—</span>
+          ),
       },
     ],
     [],
   );
 
-  const totalPages = Math.ceil((salesQ.data?.total || 0) / 10) || 1;
-
   return (
     <div>
       <PageHeader title={t.sales.title} />
-      <div className="mb-3 grid gap-2 sm:grid-cols-4">
-        <Input placeholder={t.common.search} value={q} onChange={(e) => setQ(e.target.value)} />
-        <Input type="date" label={t.common.from} value={from} onChange={(e) => setFrom(e.target.value)} />
-        <Input type="date" label={t.common.to} value={to} onChange={(e) => setTo(e.target.value)} />
+
+      <div className="mb-4 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              className="input h-11 pl-10"
+              placeholder="Search invoice or customer…"
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setPage(1);
+              }}
+              aria-label={t.common.search}
+            />
+          </div>
+
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5">
+              <CalendarDays className="h-4 w-4 shrink-0 text-brand-600" />
+              <input
+                type="date"
+                className="h-8 border-0 bg-transparent text-sm text-slate-700 outline-none"
+                value={from}
+                onChange={(e) => {
+                  setFrom(e.target.value);
+                  setPage(1);
+                }}
+                aria-label={t.common.from}
+              />
+              <span className="text-xs font-medium text-slate-400">to</span>
+              <input
+                type="date"
+                className="h-8 border-0 bg-transparent text-sm text-slate-700 outline-none"
+                value={to}
+                onChange={(e) => {
+                  setTo(e.target.value);
+                  setPage(1);
+                }}
+                aria-label={t.common.to}
+              />
+            </div>
+            {(from || q) && (
+              <Button
+                variant="secondary"
+                className="h-10"
+                onClick={() => {
+                  setQ('');
+                  setFrom('');
+                  setTo(todayDhaka());
+                  setPage(1);
+                }}
+              >
+                Clear
+              </Button>
+            )}
+          </div>
+        </div>
       </div>
+
       <DataTable
         columns={columns}
         data={salesQ.data?.data || []}
         isLoading={salesQ.isLoading}
         isError={salesQ.isError}
         onRetry={salesQ.refetch}
+        pagination={{
+          page,
+          pageSize,
+          total: salesQ.data?.total || 0,
+          onPageChange: setPage,
+        }}
       />
-      <div className="mt-3 flex justify-end gap-2">
-        <Button variant="secondary" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-          ‹
-        </Button>
-        <span className="text-sm">
-          {page}/{totalPages}
-        </span>
-        <Button
-          variant="secondary"
-          disabled={page >= totalPages}
-          onClick={() => setPage((p) => p + 1)}
-        >
-          ›
-        </Button>
-      </div>
 
       <Modal open={!!returning} onClose={() => setReturning(null)} title={t.sales.returns} wide>
         {returning ? (
           <div className="space-y-3">
             {returning.items.map((item) => (
               <div key={item.product_id} className="flex items-center justify-between gap-3 text-sm">
-                <span className="flex-1">{item.name}</span>
+                <span className="flex-1 font-medium">{item.name}</span>
                 <Input
                   type="number"
                   min="0"
@@ -121,7 +190,12 @@ export default function SalesPage() {
               </div>
             ))}
             <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={restock} onChange={(e) => setRestock(e.target.checked)} />
+              <input
+                type="checkbox"
+                className="accent-brand-500"
+                checked={restock}
+                onChange={(e) => setRestock(e.target.checked)}
+              />
               {t.sales.restock}
             </label>
             <Button

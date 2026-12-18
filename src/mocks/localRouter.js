@@ -99,15 +99,58 @@ export async function localRequest(method, url, body, config = {}) {
   if (m === 'get' && path === '/dashboard') {
     requireUser(headers);
     const today = todayDhaka();
-    const todaySales = db.sales.filter((s) => saleDate(s) === today && s.status !== 'void');
-    const today_sales = todaySales.reduce((s, x) => s + x.total, 0);
-    const today_profit = todaySales.reduce((sum, sale) => {
-      const cost = sale.items.reduce((c, i) => c + i.cost_price * i.qty, 0);
-      return sum + (sale.subtotal - sale.discount - cost);
-    }, 0);
+    const dhakaKey = (date) =>
+      new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Dhaka',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(date);
+
+    const yesterdayDate = new Date();
+    yesterdayDate.setDate(yesterdayDate.getDate() - 1);
+    const yesterday = dhakaKey(yesterdayDate);
+
+    const activeSales = db.sales.filter((s) => s.status !== 'void');
+    const todaySales = activeSales.filter((s) => saleDate(s) === today);
+    const yesterdaySales = activeSales.filter((s) => saleDate(s) === yesterday);
+
+    const sumTotal = (list) => list.reduce((s, x) => s + x.total, 0);
+    const sumProfit = (list) =>
+      list.reduce((sum, sale) => {
+        const cost = sale.items.reduce((c, i) => c + i.cost_price * i.qty, 0);
+        return sum + (sale.subtotal - sale.discount - cost);
+      }, 0);
+
+    const today_sales = sumTotal(todaySales);
+    const today_profit = sumProfit(todaySales);
+    const yesterday_sales = sumTotal(yesterdaySales);
+    const today_orders = todaySales.length;
+
+    const weekKeys = new Set();
+    for (let i = 0; i < 7; i += 1) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      weekKeys.add(dhakaKey(d));
+    }
+    const week_sales = sumTotal(activeSales.filter((s) => weekKeys.has(saleDate(s))));
+
+    const monthPrefix = today.slice(0, 7);
+    const month_sales = sumTotal(activeSales.filter((s) => saleDate(s).startsWith(monthPrefix)));
+
     const due_total = db.customers.reduce((s, c) => s + c.due_balance, 0);
+    const today_expenses = db.expenses
+      .filter((e) => (e.created_at || '').slice(0, 10) === today)
+      .reduce((s, e) => s + e.amount, 0);
+
+    const cash_balance = db.cashbook.reduce((s, e) => {
+      if (e.method && e.method !== 'cash') return s;
+      return s + (e.type === 'in' ? e.amount : -e.amount);
+    }, 0);
+
     const low_stock = db.products
       .filter((p) => p.active && p.stock <= p.min_stock)
+      .sort((a, b) => a.stock - b.stock)
       .map((p) => ({
         id: p.id,
         name: p.name,
@@ -115,23 +158,22 @@ export async function localRequest(method, url, body, config = {}) {
         min_stock: p.min_stock,
         unit: p.unit,
       }));
+
     const sales_chart = [];
     for (let i = 6; i >= 0; i -= 1) {
       const d = new Date();
       d.setDate(d.getDate() - i);
-      const key = new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'Asia/Dhaka',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-      }).format(d);
+      const key = dhakaKey(d);
+      const daySales = activeSales.filter((s) => saleDate(s) === key);
       sales_chart.push({
         date: key,
-        total: db.sales.filter((s) => saleDate(s) === key).reduce((s, x) => s + x.total, 0),
+        total: sumTotal(daySales),
+        orders: daySales.length,
       });
     }
+
     const tally = {};
-    db.sales.forEach((sale) => {
+    activeSales.forEach((sale) => {
       sale.items.forEach((item) => {
         tally[item.product_id] = tally[item.product_id] || {
           product_id: item.product_id,
@@ -143,15 +185,66 @@ export async function localRequest(method, url, body, config = {}) {
         tally[item.product_id].revenue += item.line_total;
       });
     });
+
+    const payment_mix = {};
+    activeSales.forEach((sale) => {
+      (sale.payments || []).forEach((pay) => {
+        const method = pay.method || 'cash';
+        payment_mix[method] = payment_mix[method] || { method, amount: 0, count: 0 };
+        payment_mix[method].amount += pay.amount || 0;
+        payment_mix[method].count += 1;
+      });
+      if (sale.due_amount > 0) {
+        payment_mix.due = payment_mix.due || { method: 'due', amount: 0, count: 0 };
+        payment_mix.due.amount += sale.due_amount;
+        payment_mix.due.count += 1;
+      }
+    });
+
+    const cashierNames = Object.fromEntries(db.users.map((u) => [u.id, u.name]));
+
     return ok({
       today_sales,
       today_profit,
+      today_orders,
+      yesterday_sales,
+      week_sales,
+      month_sales,
+      today_expenses,
+      cash_balance,
       due_total,
+      products_count: db.products.filter((p) => p.active).length,
+      customers_count: db.customers.length,
+      invoices_count: activeSales.length,
+      low_stock_count: low_stock.length,
       low_stock,
       sales_chart,
       top_products: Object.values(tally)
         .sort((a, b) => b.qty - a.qty)
-        .slice(0, 5),
+        .slice(0, 6),
+      payment_mix: Object.values(payment_mix).sort((a, b) => b.amount - a.amount),
+      recent_sales: [...activeSales]
+        .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
+        .slice(0, 8)
+        .map((s) => ({
+          id: s.id,
+          invoice_no: s.invoice_no,
+          total: s.total,
+          status: s.status,
+          customer_name: s.customer_name,
+          cashier_name: cashierNames[s.created_by] || '—',
+          created_at: s.created_at,
+        })),
+      due_customers: [...db.customers]
+        .filter((c) => c.due_balance > 0)
+        .sort((a, b) => b.due_balance - a.due_balance)
+        .slice(0, 5)
+        .map((c) => ({
+          id: c.id,
+          name: c.name,
+          mobile: c.mobile,
+          due_balance: c.due_balance,
+        })),
     });
   }
 
@@ -181,6 +274,7 @@ export async function localRequest(method, url, body, config = {}) {
     const q = String(params.q || '').toLowerCase();
     const category = params.category || '';
     const active = params.active;
+    const stockStatus = String(params.stockStatus || '').trim();
     const page = Number(params.page || 1);
     const pageSize = Number(params.pageSize || 10);
     const sortBy = params.sortBy || 'name';
@@ -197,6 +291,9 @@ export async function localRequest(method, url, body, config = {}) {
     if (category) list = list.filter((p) => p.category_id === category);
     if (active === 'true') list = list.filter((p) => p.active);
     if (active === 'false') list = list.filter((p) => !p.active);
+    if (stockStatus === 'in') list = list.filter((p) => p.stock > p.min_stock);
+    if (stockStatus === 'low') list = list.filter((p) => p.stock > 0 && p.stock <= p.min_stock);
+    if (stockStatus === 'out') list = list.filter((p) => p.stock <= 0);
     list.sort((a, b) => {
       const av = a[sortBy];
       const bv = b[sortBy];
@@ -255,6 +352,7 @@ export async function localRequest(method, url, body, config = {}) {
       image: body.image || null,
       stock: Number(body.stock) || 0,
       min_stock: Number(body.min_stock) || 0,
+      supplier_id: body.supplier_id || null,
       active: body.active !== false,
       branch_id: 'main',
       created_at: now,
@@ -472,15 +570,37 @@ export async function localRequest(method, url, body, config = {}) {
   if (m === 'get' && path === '/inventory/movements') {
     requireUser(headers);
     const page = Number(params.page || 1);
-    const pageSize = Number(params.pageSize || 15);
-    const list = [...db.stockMovements].sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+    const pageSize = Number(params.pageSize || 10);
+    const q = String(params.q || '').toLowerCase().trim();
+    const type = String(params.type || '').trim();
+    const from = params.from || '';
+    const to = params.to || '';
+
+    let list = [...db.stockMovements]
+      .map((mov) => ({
+        ...mov,
+        product_name: db.products.find((p) => p.id === mov.product_id)?.name || '',
+      }))
+      .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+
+    if (type) list = list.filter((m) => m.type === type);
+    if (from || to) list = list.filter((m) => inRange(m.created_at, from, to));
+    if (q) {
+      list = list.filter(
+        (m) =>
+          m.product_name.toLowerCase().includes(q) ||
+          m.type.toLowerCase().includes(q) ||
+          String(m.note || '')
+            .toLowerCase()
+            .includes(q),
+      );
+    }
+
+    const total = list.length;
     const start = (page - 1) * pageSize;
     return ok({
-      data: list.slice(start, start + pageSize).map((mov) => ({
-        ...mov,
-        product_name: db.products.find((p) => p.id === mov.product_id)?.name,
-      })),
-      total: list.length,
+      data: list.slice(start, start + pageSize),
+      total,
       page,
       pageSize,
     });

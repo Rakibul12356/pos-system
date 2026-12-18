@@ -8,7 +8,7 @@ import { Modal } from '@/components/ui/Modal';
 import api from '@/lib/axios';
 import { formatDhaka, formatTaka, toPaisa, todayDhaka } from '@/lib/utils';
 import { t } from '@/config/strings';
-import { toast } from 'sonner';
+import { toast } from 'react-toastify';
 
 export default function AccountingPage() {
   const [tab, setTab] = useState('expenses');

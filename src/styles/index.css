@@ -1,6 +1,29 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: 'Manrope', system-ui, sans-serif;
+
+  --color-brand-50: #ecfdf5;
+  --color-brand-100: #d1fae5;
+  --color-brand-200: #a7f3d0;
+  --color-brand-300: #6ee7b7;
+  --color-brand-400: #34d399;
+  --color-brand-500: #22c55e;
+  --color-brand-600: #16a34a;
+  --color-brand-700: #15803d;
+  --color-brand-800: #166534;
+  --color-brand-900: #14532d;
+
+  --color-side: #0b3b3c;
+  --color-side-soft: #0f4748;
+  --color-side-muted: #1a5556;
+  --color-side-line: #164849;
+
+  --shadow-soft: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 20px rgba(15, 23, 42, 0.06);
+  --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.06);
+}
 
 @layer base {
   html,
@@ -29,19 +52,27 @@
   }
 
   .btn-primary {
-    @apply btn bg-brand-500 text-white shadow-sm hover:bg-brand-600 active:bg-brand-700;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition
+      disabled:cursor-not-allowed disabled:opacity-50
+      bg-brand-500 text-white shadow-sm hover:bg-brand-600 active:bg-brand-700;
   }
 
   .btn-secondary {
-    @apply btn border border-slate-200 bg-white text-slate-700 hover:bg-slate-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition
+      disabled:cursor-not-allowed disabled:opacity-50
+      border border-slate-200 bg-white text-slate-700 hover:bg-slate-50;
   }
 
   .btn-danger {
-    @apply btn bg-rose-600 text-white hover:bg-rose-700;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition
+      disabled:cursor-not-allowed disabled:opacity-50
+      bg-rose-600 text-white hover:bg-rose-700;
   }
 
   .btn-ghost {
-    @apply btn text-slate-600 hover:bg-slate-100;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition
+      disabled:cursor-not-allowed disabled:opacity-50
+      text-slate-600 hover:bg-slate-100;
   }
 
   .input {
@@ -59,6 +90,16 @@
 
   .skeleton {
     @apply animate-pulse rounded-xl bg-slate-200;
+  }
+
+  /* Scrollable, but scrollbar hidden */
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
   }
 }
 

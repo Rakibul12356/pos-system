@@ -1,7 +1,6 @@
 /** Role permission map — sidebar & RoleGuard use this. */
 export const ROLES = {
   ADMIN: 'admin',
-  MANAGER: 'manager',
   CASHIER: 'cashier',
 };
 
@@ -24,17 +23,6 @@ export const ROLE_PERMISSIONS = {
     'reports',
     'settings',
   ],
-  manager: [
-    'dashboard',
-    'pos',
-    'products',
-    'inventory',
-    'customers',
-    'suppliers',
-    'sales',
-    'accounting',
-    'reports',
-  ],
   cashier: ['pos', 'sales.own'],
 };
 
@@ -45,7 +33,6 @@ export const ROLE_PERMISSIONS = {
 export function hasPermission(role, permission) {
   const list = ROLE_PERMISSIONS[role] || [];
   if (list.includes(permission)) return true;
-  // cashiers with sales.own can open sales history (filtered server-side)
   if (permission === 'sales' && list.includes('sales.own')) return true;
   return false;
 }

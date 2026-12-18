@@ -1,7 +1,6 @@
 import {
   LayoutDashboard,
   ShoppingCart,
-  Package,
   Warehouse,
   Users,
   Truck,
@@ -15,7 +14,6 @@ import {
 export const NAV_ITEMS = [
   { to: '/', labelKey: 'nav.dashboard', icon: LayoutDashboard, permission: 'dashboard' },
   { to: '/pos', labelKey: 'nav.pos', icon: ShoppingCart, permission: 'pos' },
-  { to: '/products', labelKey: 'nav.products', icon: Package, permission: 'products' },
   { to: '/inventory', labelKey: 'nav.inventory', icon: Warehouse, permission: 'inventory' },
   { to: '/customers', labelKey: 'nav.customers', icon: Users, permission: 'customers' },
   { to: '/suppliers', labelKey: 'nav.suppliers', icon: Truck, permission: 'suppliers' },

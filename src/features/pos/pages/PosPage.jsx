@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Search, Check, Trash2, ShoppingCart } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from 'react-toastify';
 import { CategoryChips } from '../components/CategoryChips';
 import { ProductGrid } from '../components/ProductGrid';
 import { CartPanel } from '../components/CartPanel';
@@ -195,7 +195,7 @@ export default function PosPage() {
           onChange={setCategory}
         />
 
-        <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
+        <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto p-1">
           <ProductGrid
             products={productsQ.data?.data}
             isLoading={productsQ.isLoading}

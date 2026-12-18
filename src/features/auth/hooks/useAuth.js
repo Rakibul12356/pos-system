@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
-import { useNavigate } from 'react-router';
-import { toast } from 'sonner';
+import { useNavigate } from 'react-router-dom';
+import { toast } from 'react-toastify';
 import { loginRequest, logoutRequest } from '../api/authApi';
 import { useAuthStore } from '../store/authStore';
 import { t } from '@/config/strings';

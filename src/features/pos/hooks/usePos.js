@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
+import { toast } from 'react-toastify';
 import { createSale } from '../api/posApi';
 import { productKeys } from '@/features/products/hooks/useProducts';
 import { dashboardKeys } from '@/features/dashboard/hooks/useDashboard';

@@ -42,8 +42,8 @@ export function ProductGrid({ products, isLoading, onAdd, bengali, cartQtyById =
           <article
             key={p.id}
             className={cn(
-              'group relative flex flex-col overflow-hidden rounded-2xl border bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md',
-              inCart ? 'border-brand-400 ring-2 ring-brand-400/25' : 'border-slate-200',
+              'group relative flex flex-col overflow-hidden rounded-2xl border bg-white shadow-sm transition hover:border-brand-400 hover:shadow-md',
+              inCart ? 'border-brand-500' : 'border-slate-200',
             )}
           >
             {inCart ? (

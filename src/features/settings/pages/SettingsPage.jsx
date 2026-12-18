@@ -9,7 +9,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Badge } from '@/components/ui/Badge';
 import api from '@/lib/axios';
 import { t } from '@/config/strings';
-import { toast } from 'sonner';
+import { toast } from 'react-toastify';
 
 export default function SettingsPage() {
   const qc = useQueryClient();
@@ -193,7 +193,6 @@ export default function SettingsPage() {
             onChange={(e) => setUserForm((s) => ({ ...s, role: e.target.value }))}
           >
             <option value="admin">{t.roles.admin}</option>
-            <option value="manager">{t.roles.manager}</option>
             <option value="cashier">{t.roles.cashier}</option>
           </Select>
           <Button type="submit">{t.common.save}</Button>
