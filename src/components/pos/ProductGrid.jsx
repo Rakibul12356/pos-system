@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react';
-import { formatTaka, cn } from '@/lib/utils';
+import { formatTaka, toBengaliDigits, cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { EmptyState } from '@/components/common/EmptyState';
 import { t } from '@/config/strings';
@@ -38,12 +38,19 @@ export function ProductGrid({ products, isLoading, onAdd, bengali, cartQtyById =
     <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
       {products.map((p) => {
         const inCart = cartQtyById[p.id] || 0;
+        const remaining = Math.max(0, p.stock - inCart);
+        const outOfStock = p.stock <= 0;
+        const maxReached = remaining <= 0;
         return (
           <article
             key={p.id}
             className={cn(
-              'group relative flex flex-col overflow-hidden rounded-2xl border bg-white shadow-sm transition hover:border-brand-400 hover:shadow-md',
-              inCart ? 'border-brand-500' : 'border-slate-200',
+              'group relative flex flex-col overflow-hidden rounded-2xl border bg-white shadow-sm transition',
+              outOfStock
+                ? 'border-slate-200 opacity-75'
+                : inCart
+                  ? 'border-brand-500 hover:shadow-md'
+                  : 'border-slate-200 hover:border-brand-400 hover:shadow-md',
             )}
           >
             {inCart ? (
@@ -68,16 +75,36 @@ export function ProductGrid({ products, isLoading, onAdd, bengali, cartQtyById =
               <p className="mt-1 text-xs text-slate-500">
                 {p.brand || 'Local'} · {p.unit}
               </p>
+              <p
+                className={cn(
+                  'mt-1.5 inline-flex w-fit items-center rounded-md px-2 py-0.5 text-[11px] font-semibold',
+                  remaining <= 0
+                    ? 'bg-rose-50 text-rose-600'
+                    : remaining <= p.min_stock
+                      ? 'bg-amber-50 text-amber-700'
+                      : 'bg-emerald-50 text-emerald-700',
+                )}
+              >
+                {outOfStock
+                  ? 'Out of stock'
+                  : `Stock: ${bengali ? toBengaliDigits(remaining) : remaining} ${p.unit}`}
+              </p>
 
-              <div className="mt-auto flex items-end justify-between gap-2 pt-3">
+              <div className="mt-auto flex items-end justify-between gap-2 pt-2.5">
                 <p className="text-[15px] font-extrabold text-slate-900">
                   {formatTaka(p.sale_price, { bengali })}
                   <span className="text-xs font-medium text-slate-400">/{p.unit}</span>
                 </p>
                 <button
                   type="button"
+                  disabled={maxReached}
                   onClick={() => onAdd(p)}
-                  className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-500 text-white shadow-sm transition hover:bg-brand-600 active:scale-95"
+                  className={cn(
+                    'flex h-9 w-9 items-center justify-center rounded-xl transition',
+                    maxReached
+                      ? 'cursor-not-allowed bg-slate-200 text-slate-400'
+                      : 'bg-brand-500 text-white shadow-sm hover:bg-brand-600 active:scale-95',
+                  )}
                   aria-label={`Add ${p.name}`}
                 >
                   <Plus className="h-5 w-5" strokeWidth={2.5} />

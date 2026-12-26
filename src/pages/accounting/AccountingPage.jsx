@@ -76,6 +76,8 @@ export default function AccountingPage() {
   const [methodFilter, setMethodFilter] = useState('');
   const [expFrom, setExpFrom] = useState('');
   const [expTo, setExpTo] = useState('');
+  const [expPage, setExpPage] = useState(1);
+  const expPageSize = 10;
   const debouncedQ = useDebouncedValue(q, 200);
 
   // Add / Edit modal
@@ -86,6 +88,8 @@ export default function AccountingPage() {
   // Cashbook filters
   const [from, setFrom] = useState('');
   const [to, setTo] = useState(todayDhaka());
+  const [cashPage, setCashPage] = useState(1);
+  const cashPageSize = 10;
 
   const qc = useQueryClient();
 
@@ -258,12 +262,29 @@ export default function AccountingPage() {
   };
 
   const hasFilters = Boolean(q || categoryFilter || methodFilter || expFrom || expTo);
+  const filteredExpenses = expensesQ.data || [];
+  const expTotal = filteredExpenses.length;
+  const safeExpPage = Math.min(expPage, Math.max(1, Math.ceil(expTotal / expPageSize)));
+  const pagedExpenses = filteredExpenses.slice(
+    (safeExpPage - 1) * expPageSize,
+    safeExpPage * expPageSize,
+  );
+
+  const cashEntries = cashbookQ.data?.entries || [];
+  const cashTotal = cashEntries.length;
+  const safeCashPage = Math.min(cashPage, Math.max(1, Math.ceil(cashTotal / cashPageSize)));
+  const pagedCashEntries = cashEntries.slice(
+    (safeCashPage - 1) * cashPageSize,
+    safeCashPage * cashPageSize,
+  );
 
   const expenseColumns = [
     {
       id: 'index',
       header: '#',
-      cell: ({ row }) => <span className="text-slate-400">{row.index + 1}</span>,
+      cell: ({ row }) => (
+        <span className="text-slate-400">{(safeExpPage - 1) * expPageSize + row.index + 1}</span>
+      ),
     },
     {
       accessorKey: 'expense_date',
@@ -445,7 +466,10 @@ export default function AccountingPage() {
                   <button
                     key={item.name}
                     type="button"
-                    onClick={() => setCategoryFilter(active ? '' : item.name)}
+                    onClick={() => {
+                      setCategoryFilter(active ? '' : item.name);
+                      setExpPage(1);
+                    }}
                     className={cn(
                       'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition',
                       active
@@ -471,14 +495,20 @@ export default function AccountingPage() {
                   className="input h-10 pl-10"
                   placeholder="Search category, note or reference…"
                   value={q}
-                  onChange={(e) => setQ(e.target.value)}
+                  onChange={(e) => {
+                    setQ(e.target.value);
+                    setExpPage(1);
+                  }}
                   aria-label={t.common.search}
                 />
               </div>
               <select
                 className="input h-10 w-auto min-w-[9rem] shrink-0"
                 value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
+                onChange={(e) => {
+                  setCategoryFilter(e.target.value);
+                  setExpPage(1);
+                }}
                 aria-label={t.accounting.category}
               >
                 <option value="">All categories</option>
@@ -491,7 +521,10 @@ export default function AccountingPage() {
               <select
                 className="input h-10 w-auto min-w-[8.5rem] shrink-0"
                 value={methodFilter}
-                onChange={(e) => setMethodFilter(e.target.value)}
+                onChange={(e) => {
+                  setMethodFilter(e.target.value);
+                  setExpPage(1);
+                }}
                 aria-label={t.pos.paymentMethod}
               >
                 <option value="">All methods</option>
@@ -507,7 +540,10 @@ export default function AccountingPage() {
                   type="date"
                   className="h-8 w-[8.5rem] border-0 bg-transparent text-sm text-slate-700 outline-none"
                   value={expFrom}
-                  onChange={(e) => setExpFrom(e.target.value)}
+                  onChange={(e) => {
+                    setExpFrom(e.target.value);
+                    setExpPage(1);
+                  }}
                   aria-label={t.common.from}
                 />
                 <span className="text-xs font-medium text-slate-400">to</span>
@@ -515,7 +551,10 @@ export default function AccountingPage() {
                   type="date"
                   className="h-8 w-[8.5rem] border-0 bg-transparent text-sm text-slate-700 outline-none"
                   value={expTo}
-                  onChange={(e) => setExpTo(e.target.value)}
+                  onChange={(e) => {
+                    setExpTo(e.target.value);
+                    setExpPage(1);
+                  }}
                   aria-label={t.common.to}
                 />
               </div>
@@ -529,6 +568,7 @@ export default function AccountingPage() {
                     setMethodFilter('');
                     setExpFrom('');
                     setExpTo('');
+                    setExpPage(1);
                   }}
                 >
                   Clear
@@ -539,10 +579,16 @@ export default function AccountingPage() {
 
           <DataTable
             columns={expenseColumns}
-            data={expensesQ.data || []}
+            data={pagedExpenses}
             isLoading={expensesQ.isLoading}
             isError={expensesQ.isError}
             onRetry={expensesQ.refetch}
+            pagination={{
+              page: safeExpPage,
+              pageSize: expPageSize,
+              total: expTotal,
+              onPageChange: setExpPage,
+            }}
           />
         </>
       ) : (
@@ -552,13 +598,19 @@ export default function AccountingPage() {
               type="date"
               label={t.common.from}
               value={from}
-              onChange={(e) => setFrom(e.target.value)}
+              onChange={(e) => {
+                setFrom(e.target.value);
+                setCashPage(1);
+              }}
             />
             <Input
               type="date"
               label={t.common.to}
               value={to}
-              onChange={(e) => setTo(e.target.value)}
+              onChange={(e) => {
+                setTo(e.target.value);
+                setCashPage(1);
+              }}
             />
             <div className="card flex items-end p-3">
               <div>
@@ -569,10 +621,16 @@ export default function AccountingPage() {
           </div>
           <DataTable
             columns={cashColumns}
-            data={cashbookQ.data?.entries || []}
+            data={pagedCashEntries}
             isLoading={cashbookQ.isLoading}
             isError={cashbookQ.isError}
             onRetry={cashbookQ.refetch}
+            pagination={{
+              page: safeCashPage,
+              pageSize: cashPageSize,
+              total: cashTotal,
+              onPageChange: setCashPage,
+            }}
           />
         </>
       )}

@@ -67,12 +67,28 @@ export default function PosPage() {
   const completeSale = useCompleteSale();
   const createProduct = useCreateProduct();
 
+  const addWithStockCheck = useCallback(
+    (product, { showSuccess = false } = {}) => {
+      const res = addProduct(product, 1);
+      if (!res?.ok) {
+        toast.error(
+          res?.reason === 'out_of_stock'
+            ? `${product.name} is out of stock`
+            : `Only ${product.stock} ${product.unit} in stock`,
+        );
+        return false;
+      }
+      if (showSuccess) toast.success(product.name);
+      return true;
+    },
+    [addProduct],
+  );
+
   const onScan = useCallback(
     async (code) => {
       try {
         const product = await barcodeMut.mutateAsync(code);
-        addProduct(product, 1);
-        toast.success(product.name);
+        addWithStockCheck(product, { showSuccess: true });
       } catch {
         toast.error(t.pos.unknownBarcode);
         setUnknownBarcode(code);
@@ -90,7 +106,7 @@ export default function PosPage() {
         });
       }
     },
-    [addProduct, barcodeMut, categoriesQ.data],
+    [addWithStockCheck, barcodeMut, categoriesQ.data],
   );
 
   const handleConfirmSale = (paymentInfo) => {
@@ -203,7 +219,7 @@ export default function PosPage() {
           <ProductGrid
             products={productsQ.data?.data}
             isLoading={productsQ.isLoading}
-            onAdd={(p) => addProduct(p, 1)}
+            onAdd={(p) => addWithStockCheck(p)}
             bengali={bengali}
             cartQtyById={cartQtyById}
           />

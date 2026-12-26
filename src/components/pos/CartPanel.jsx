@@ -1,18 +1,21 @@
 import { useEffect, useState } from 'react';
 import { Minus, Plus, ShoppingBag, X } from 'lucide-react';
+import { useAuthStore } from '@/store/authStore';
 import { useCartStore } from '@/store/cartStore';
 import { cn, formatTaka } from '@/lib/utils';
 import { t } from '@/config/strings';
 
-function QtyField({ qty, onCommit }) {
+function QtyField({ qty, maxStock, onCommit }) {
   const [draft, setDraft] = useState(String(qty));
 
   useEffect(() => {
     setDraft(String(qty));
   }, [qty]);
 
+  const clamp = (n) => (maxStock != null ? Math.min(n, maxStock) : n);
+
   const commit = (value = draft) => {
-    const n = Math.max(1, Math.floor(Number(value) || 1));
+    const n = clamp(Math.max(1, Math.floor(Number(value) || 1)));
     onCommit(n);
     setDraft(String(n));
   };
@@ -30,7 +33,11 @@ function QtyField({ qty, onCommit }) {
         const next = e.target.value.replace(/[^\d]/g, '');
         setDraft(next);
         const n = Math.floor(Number(next));
-        if (n >= 1) onCommit(n);
+        if (n >= 1) {
+          const clamped = clamp(n);
+          onCommit(clamped);
+          if (clamped !== n) setDraft(String(clamped));
+        }
       }}
       onBlur={() => commit()}
       onKeyDown={(e) => {
@@ -52,6 +59,8 @@ const METHODS = [
 ];
 
 export function CartPanel({ vatPercent, bengali, payMethod, onPayMethodChange }) {
+  const user = useAuthStore((s) => s.user);
+  const isAdmin = user?.role === 'admin';
   const items = useCartStore((s) => s.items);
   const bumpQty = useCartStore((s) => s.bumpQty);
   const setQty = useCartStore((s) => s.setQty);
@@ -112,10 +121,15 @@ export function CartPanel({ vatPercent, bengali, payMethod, onPayMethodChange })
                     >
                       <Minus className="h-3.5 w-3.5" />
                     </button>
-                    <QtyField qty={item.qty} onCommit={(n) => setQty(item.product_id, n)} />
+                    <QtyField
+                      qty={item.qty}
+                      maxStock={item.max_stock}
+                      onCommit={(n) => setQty(item.product_id, n)}
+                    />
                     <button
                       type="button"
-                      className="flex h-7 w-7 items-center justify-center text-slate-600"
+                      disabled={item.max_stock != null && item.qty >= item.max_stock}
+                      className="flex h-7 w-7 items-center justify-center text-slate-600 disabled:cursor-not-allowed disabled:opacity-35"
                       onClick={() => bumpQty(item.product_id, 1)}
                     >
                       <Plus className="h-3.5 w-3.5" />
@@ -178,6 +192,32 @@ export function CartPanel({ vatPercent, bengali, payMethod, onPayMethodChange })
             </span>
             <span>-{formatTaka(summary.discount, { bengali })}</span>
           </div>
+          {isAdmin ? (
+            <div className="flex items-center justify-between">
+              <span className="text-slate-500">Profit</span>
+              <span
+                className={cn(
+                  'font-semibold',
+                  summary.profit > 0
+                    ? 'text-emerald-600'
+                    : summary.profit === 0
+                      ? 'text-amber-600'
+                      : 'text-rose-600',
+                )}
+              >
+                {summary.profit > 0
+                  ? `+${formatTaka(summary.profit, { bengali })}`
+                  : summary.profit === 0
+                    ? formatTaka(0, { bengali })
+                    : `-${formatTaka(Math.abs(summary.profit), { bengali })} (Loss)`}
+              </span>
+            </div>
+          ) : null}
+          {isAdmin && summary.profit < 0 ? (
+            <p className="rounded-lg bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-600">
+              Discount exceeds profit — selling at a loss!
+            </p>
+          ) : null}
           <div className="flex justify-between text-slate-500">
             <span>Tax</span>
             <span>{formatTaka(summary.vat, { bengali })}</span>

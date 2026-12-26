@@ -15,10 +15,17 @@ export const useCartStore = create((set, get) => ({
   heldLocal: [],
 
   addProduct: (product, qty = 1) => {
+    const available = Math.max(0, Number(product.stock) || 0);
+    if (available <= 0) return { ok: false, reason: 'out_of_stock' };
+
     const items = [...get().items];
     const idx = items.findIndex((i) => i.product_id === product.id);
     if (idx >= 0) {
-      items[idx] = { ...items[idx], qty: items[idx].qty + qty };
+      if (items[idx].qty >= available) {
+        return { ok: false, reason: 'max_stock' };
+      }
+      const nextQty = Math.min(available, items[idx].qty + qty);
+      items[idx] = { ...items[idx], qty: nextQty, max_stock: available };
     } else {
       items.push({
         product_id: product.id,
@@ -26,18 +33,24 @@ export const useCartStore = create((set, get) => ({
         unit: product.unit,
         unit_price: product.sale_price,
         cost_price: product.cost_price,
-        qty,
+        max_stock: available,
+        qty: Math.min(available, qty),
         discount: 0,
       });
     }
     set({ items });
+    return { ok: true };
   },
 
   setQty: (productId, qty) => {
-    const q = Math.max(0, Number(qty) || 0);
+    const raw = Math.max(0, Math.floor(Number(qty) || 0));
     set({
       items: get()
-        .items.map((i) => (i.product_id === productId ? { ...i, qty: q } : i))
+        .items.map((i) => {
+          if (i.product_id !== productId) return i;
+          const clamped = i.max_stock != null ? Math.min(raw, i.max_stock) : raw;
+          return { ...i, qty: clamped };
+        })
         .filter((i) => i.qty > 0),
     });
   },
@@ -45,6 +58,7 @@ export const useCartStore = create((set, get) => ({
   bumpQty: (productId, delta) => {
     const item = get().items.find((i) => i.product_id === productId);
     if (!item) return;
+    if (delta > 0 && item.max_stock != null && item.qty >= item.max_stock) return;
     get().setQty(productId, item.qty + delta);
   },
 
@@ -106,14 +120,18 @@ export const useCartStore = create((set, get) => ({
   totals: (vatPercent = 5) => {
     const items = get().items.map((i) => ({ ...i, line_total: lineTotal(i) }));
     const subtotal = items.reduce((s, i) => s + i.line_total, 0);
+    const cost = items.reduce((s, i) => s + (i.cost_price || 0) * i.qty, 0);
     const discountPercent = get().billDiscount;
     const discount = Math.round((subtotal * discountPercent) / 100);
     const afterDiscount = Math.max(0, subtotal - discount);
+    const profit = afterDiscount - cost;
     const vat = get().vatEnabled ? Math.round(afterDiscount * (vatPercent / 100)) : 0;
     const total = afterDiscount + vat;
     return {
       items,
       subtotal,
+      cost,
+      profit,
       discount,
       discountPercent,
       vat,

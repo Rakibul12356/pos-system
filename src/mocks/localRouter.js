@@ -624,6 +624,12 @@ export async function localRequest(method, url, body, config = {}) {
     const user = requireUser(headers);
     const dueAmount = Number(body.due_amount) || 0;
     if (dueAmount > 0 && !body.customer_id) err('Customer is required for due sales', 400);
+    for (const item of body.items || []) {
+      const prod = db.products.find((x) => x.id === item.product_id);
+      if (!prod) err('Product not found', 404);
+      if (prod.stock <= 0) err(`${prod.name} is out of stock`, 400);
+      if (prod.stock < item.qty) err(`Insufficient stock for ${prod.name}`, 400);
+    }
     const now = new Date().toISOString();
     const sale = {
       id: uid('sale'),
