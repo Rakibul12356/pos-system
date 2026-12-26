@@ -3,7 +3,7 @@ import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { t } from '@/config/strings';
 
-export function Modal({ open, onClose, title, subtitle, children, className, wide, xwide }) {
+export function Modal({ open, onClose, title, subtitle, children, className, wide, xwide, footer }) {
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (e) => {
@@ -56,9 +56,13 @@ export function Modal({ open, onClose, title, subtitle, children, className, wid
             </button>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
+          <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-5 py-4">
             {children}
           </div>
+
+          {footer ? (
+            <div className="shrink-0 border-t border-slate-200 bg-white px-5 py-3">{footer}</div>
+          ) : null}
         </div>
       </div>
     </div>

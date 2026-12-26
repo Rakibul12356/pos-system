@@ -1,7 +1,47 @@
+import { useEffect, useState } from 'react';
 import { Minus, Plus, ShoppingBag, X } from 'lucide-react';
 import { useCartStore } from '@/store/cartStore';
 import { cn, formatTaka } from '@/lib/utils';
 import { t } from '@/config/strings';
+
+function QtyField({ qty, onCommit }) {
+  const [draft, setDraft] = useState(String(qty));
+
+  useEffect(() => {
+    setDraft(String(qty));
+  }, [qty]);
+
+  const commit = (value = draft) => {
+    const n = Math.max(1, Math.floor(Number(value) || 1));
+    onCommit(n);
+    setDraft(String(n));
+  };
+
+  return (
+    <input
+      type="text"
+      inputMode="numeric"
+      data-keep-focus="true"
+      aria-label={t.common.qty}
+      className="h-7 w-12 bg-transparent text-center text-sm font-bold outline-none"
+      value={draft}
+      onFocus={(e) => e.target.select()}
+      onChange={(e) => {
+        const next = e.target.value.replace(/[^\d]/g, '');
+        setDraft(next);
+        const n = Math.floor(Number(next));
+        if (n >= 1) onCommit(n);
+      }}
+      onBlur={() => commit()}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          e.currentTarget.blur();
+        }
+      }}
+    />
+  );
+}
 
 const METHODS = [
   { id: 'cash', label: t.pos.cash },
@@ -14,6 +54,7 @@ const METHODS = [
 export function CartPanel({ vatPercent, bengali, payMethod, onPayMethodChange }) {
   const items = useCartStore((s) => s.items);
   const bumpQty = useCartStore((s) => s.bumpQty);
+  const setQty = useCartStore((s) => s.setQty);
   const billDiscount = useCartStore((s) => s.billDiscount);
   const setBillDiscount = useCartStore((s) => s.setBillDiscount);
   const vatEnabled = useCartStore((s) => s.vatEnabled);
@@ -71,7 +112,7 @@ export function CartPanel({ vatPercent, bengali, payMethod, onPayMethodChange })
                     >
                       <Minus className="h-3.5 w-3.5" />
                     </button>
-                    <span className="min-w-[1.5rem] text-center text-sm font-bold">{item.qty}</span>
+                    <QtyField qty={item.qty} onCommit={(n) => setQty(item.product_id, n)} />
                     <button
                       type="button"
                       className="flex h-7 w-7 items-center justify-center text-slate-600"

@@ -3,7 +3,6 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
-  CheckCircle2,
   Package,
   Save,
   ScanLine,
@@ -38,7 +37,9 @@ const schema = z.object({
   active: z.boolean().default(true),
 });
 
-export function ProductForm({ initial, categories, suppliers, onSubmit, onCancel, loading }) {
+const PRODUCT_FORM_ID = 'product-form';
+
+export function ProductForm({ initial, categories, suppliers, onSubmit }) {
   const [barcode, setBarcode] = useState(initial?.barcodes?.[0] || '');
   const [image, setImage] = useState(initial?.image || null);
   const mainCategories = (categories || []).filter((c) => !c.parent_id);
@@ -105,7 +106,7 @@ export function ProductForm({ initial, categories, suppliers, onSubmit, onCancel
   };
 
   return (
-    <form className="flex flex-col gap-5" onSubmit={handleSubmit(submit)}>
+    <form id={PRODUCT_FORM_ID} className="flex flex-col gap-5" onSubmit={handleSubmit(submit)}>
       <div className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4">
         <p className="text-sm font-semibold text-slate-800">{t.common.barcode}</p>
         <p className="mb-3 text-xs text-slate-500">{t.products.barcodeHint}</p>
@@ -121,12 +122,6 @@ export function ProductForm({ initial, categories, suppliers, onSubmit, onCancel
             Scan
           </Button>
         </div>
-        {barcode.trim() ? (
-          <p className="mt-3 flex items-center gap-1.5 rounded-lg bg-emerald-100/80 px-3 py-2 text-xs font-medium text-emerald-800">
-            <CheckCircle2 className="h-3.5 w-3.5" />
-            {t.products.barcodeReady}
-          </p>
-        ) : null}
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
@@ -253,18 +248,22 @@ export function ProductForm({ initial, categories, suppliers, onSubmit, onCancel
         <input type="checkbox" className="accent-brand-500" {...register('active')} />
         {t.common.active}
       </label>
-
-      <div className="sticky bottom-0 -mx-5 -mb-4 mt-1 flex justify-end gap-2 border-t border-slate-200 bg-white px-5 py-3">
-        {onCancel ? (
-          <Button type="button" variant="secondary" onClick={onCancel}>
-            {t.common.cancel}
-          </Button>
-        ) : null}
-        <Button type="submit" disabled={loading}>
-          <Save className="h-4 w-4" />
-          {initial ? t.common.save : t.products.saveProduct}
-        </Button>
-      </div>
     </form>
+  );
+}
+
+export function ProductFormActions({ initial, loading, onCancel }) {
+  return (
+    <div className="flex justify-end gap-2">
+      {onCancel ? (
+        <Button type="button" variant="secondary" onClick={onCancel}>
+          {t.common.cancel}
+        </Button>
+      ) : null}
+      <Button type="submit" form={PRODUCT_FORM_ID} disabled={loading}>
+        <Save className="h-4 w-4" />
+        {initial ? t.common.save : t.products.saveProduct}
+      </Button>
+    </div>
   );
 }

@@ -180,7 +180,6 @@ export const t = {
     sellingPrice: 'Selling Price',
     barcodePreview: 'Barcode Preview',
     barcodeHint: 'Scan or type barcode to identify this product',
-    barcodeReady: 'Barcode ready to use',
     generateBarcode: 'Generate Barcode',
     saveProduct: 'Save Product',
     subcategory: 'Subcategory',

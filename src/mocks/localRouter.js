@@ -38,6 +38,10 @@ function saleDate(sale) {
   }).format(new Date(sale.created_at));
 }
 
+function expDate(expense) {
+  return expense.expense_date || saleDate(expense);
+}
+
 function findBarcodeConflict(barcodes, excludeId) {
   for (const bc of barcodes || []) {
     const hit = db.products.find((p) => p.id !== excludeId && (p.barcodes || []).includes(bc));
@@ -140,7 +144,7 @@ export async function localRequest(method, url, body, config = {}) {
 
     const due_total = db.customers.reduce((s, c) => s + c.due_balance, 0);
     const today_expenses = db.expenses
-      .filter((e) => (e.created_at || '').slice(0, 10) === today)
+      .filter((e) => expDate(e) === today)
       .reduce((s, e) => s + e.amount, 0);
 
     const cash_balance = db.cashbook.reduce((s, e) => {
@@ -179,11 +183,14 @@ export async function localRequest(method, url, body, config = {}) {
             timeZone: 'UTC',
           }).format(d);
           const monthSales = activeSales.filter((s) => saleDate(s).startsWith(monthKey));
+          const monthExpenses = db.expenses.filter((e) => expDate(e).startsWith(monthKey));
           rows.push({
             date: monthKey,
             label,
             total: sumTotal(monthSales),
             cost: sumCost(monthSales),
+            profit: sumProfit(monthSales),
+            expense: monthExpenses.reduce((s, e) => s + e.amount, 0),
             orders: monthSales.length,
           });
         }
@@ -202,11 +209,14 @@ export async function localRequest(method, url, body, config = {}) {
           timeZone: 'UTC',
         }).format(new Date(Date.UTC(y, mth - 1, dayNum)));
         const daySales = activeSales.filter((s) => saleDate(s) === key);
+        const dayExpenses = db.expenses.filter((e) => expDate(e) === key);
         rows.push({
           date: key,
           shortLabel,
           total: sumTotal(daySales),
           cost: sumCost(daySales),
+          profit: sumProfit(daySales),
+          expense: dayExpenses.reduce((s, e) => s + e.amount, 0),
           orders: daySales.length,
         });
       }
@@ -215,6 +225,7 @@ export async function localRequest(method, url, body, config = {}) {
 
     const sales_chart = buildSeries(String(params.range || '7d'));
     const sales_diff_chart = buildSeries(String(params.diffRange || '7d'));
+    const sales_profit_expense_chart = buildSeries(String(params.pnlRange || '7d'));
 
     const tally = {};
     activeSales.forEach((sale) => {
@@ -264,6 +275,7 @@ export async function localRequest(method, url, body, config = {}) {
       low_stock,
       sales_chart,
       sales_diff_chart,
+      sales_profit_expense_chart,
       top_products: Object.values(tally)
         .sort((a, b) => b.qty - a.qty)
         .slice(0, 6),
@@ -960,16 +972,54 @@ export async function localRequest(method, url, body, config = {}) {
   // Expenses / cashbook
   if (m === 'get' && path === '/expenses') {
     requireUser(headers);
-    return ok([...db.expenses].sort((a, b) => (a.created_at < b.created_at ? 1 : -1)));
+    const userNames = Object.fromEntries(db.users.map((u) => [u.id, u.name]));
+    const q = String(params.q || '').trim().toLowerCase();
+    const category = String(params.category || '').trim();
+    const method = String(params.method || '').trim();
+    const from = String(params.from || '').trim();
+    const to = String(params.to || '').trim();
+
+    let list = db.expenses.map((e) => ({
+      ...e,
+      method: e.method || 'cash',
+      expense_date: expDate(e),
+      reference: e.reference || '',
+      created_by_name: userNames[e.created_by] || '—',
+    }));
+
+    if (q) {
+      list = list.filter(
+        (e) =>
+          e.category.toLowerCase().includes(q) ||
+          (e.note || '').toLowerCase().includes(q) ||
+          (e.reference || '').toLowerCase().includes(q),
+      );
+    }
+    if (category) list = list.filter((e) => e.category === category);
+    if (method) list = list.filter((e) => e.method === method);
+    if (from) list = list.filter((e) => e.expense_date >= from);
+    if (to) list = list.filter((e) => e.expense_date <= to);
+
+    list.sort((a, b) => {
+      if (a.expense_date !== b.expense_date) return a.expense_date < b.expense_date ? 1 : -1;
+      return a.created_at < b.created_at ? 1 : -1;
+    });
+    return ok(list);
   }
   if (m === 'post' && path === '/expenses') {
     const user = requireUser(headers);
     const now = new Date().toISOString();
+    const category = String(body.category || '').trim();
+    const amount = Number(body.amount) || 0;
+    if (!category || amount <= 0) err('Category and positive amount are required', 400);
     const expense = {
       id: uid('exp'),
-      category: body.category,
-      amount: Number(body.amount) || 0,
-      note: body.note || '',
+      category,
+      amount,
+      method: body.method || 'cash',
+      expense_date: body.expense_date || todayDhaka(),
+      reference: String(body.reference || '').trim(),
+      note: String(body.note || '').trim(),
       branch_id: 'main',
       created_by: user.id,
       created_at: now,
@@ -980,7 +1030,7 @@ export async function localRequest(method, url, body, config = {}) {
       type: 'out',
       category: 'expense',
       amount: expense.amount,
-      method: 'cash',
+      method: expense.method,
       ref_id: expense.id,
       note: expense.note || expense.category,
       branch_id: 'main',
@@ -989,6 +1039,48 @@ export async function localRequest(method, url, body, config = {}) {
     });
     persist();
     return ok(expense, 201);
+  }
+  {
+    const p = match(path, '/expenses/:id');
+    if (m === 'put' && p) {
+      requireUser(headers);
+      const idx = db.expenses.findIndex((e) => e.id === p.id);
+      if (idx < 0) err('Not found', 404);
+      const category = String(body.category ?? db.expenses[idx].category).trim();
+      const amount = Number(body.amount ?? db.expenses[idx].amount) || 0;
+      if (!category || amount <= 0) err('Category and positive amount are required', 400);
+      const updated = {
+        ...db.expenses[idx],
+        category,
+        amount,
+        method: body.method ?? db.expenses[idx].method ?? 'cash',
+        expense_date: body.expense_date ?? expDate(db.expenses[idx]),
+        reference: body.reference !== undefined ? String(body.reference || '').trim() : db.expenses[idx].reference || '',
+        note: body.note !== undefined ? String(body.note || '').trim() : db.expenses[idx].note || '',
+        updated_at: new Date().toISOString(),
+      };
+      db.expenses[idx] = updated;
+      const cbIdx = db.cashbook.findIndex((c) => c.ref_id === p.id && c.category === 'expense');
+      if (cbIdx >= 0) {
+        db.cashbook[cbIdx] = {
+          ...db.cashbook[cbIdx],
+          amount: updated.amount,
+          method: updated.method,
+          note: updated.note || updated.category,
+        };
+      }
+      persist();
+      return ok(updated);
+    }
+    if (m === 'delete' && p) {
+      requireUser(headers);
+      const idx = db.expenses.findIndex((e) => e.id === p.id);
+      if (idx < 0) err('Not found', 404);
+      db.expenses.splice(idx, 1);
+      db.cashbook = db.cashbook.filter((c) => !(c.ref_id === p.id && c.category === 'expense'));
+      persist();
+      return ok({ ok: true });
+    }
   }
   if (m === 'get' && path === '/cashbook') {
     requireUser(headers);
@@ -1029,7 +1121,7 @@ export async function localRequest(method, url, body, config = {}) {
         0,
       );
       const expense = db.expenses
-        .filter((e) => inRange(e.created_at, from, to))
+        .filter((e) => inRange(expDate(e), from, to))
         .reduce((s, e) => s + e.amount, 0);
       return ok({
         type,

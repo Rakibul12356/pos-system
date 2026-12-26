@@ -128,6 +128,14 @@ export const router = createBrowserRouter(
                 </L>
               }
             />
+            <Route
+              path="expenses"
+              element={
+                <L>
+                  <AccountingPage />
+                </L>
+              }
+            />
           </Route>
           <Route element={<RoleGuard permission="reports" />}>
             <Route

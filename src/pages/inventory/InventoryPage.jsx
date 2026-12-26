@@ -17,7 +17,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { StockStatCard } from '@/components/inventory/StockStatCard';
-import { ProductForm } from '@/components/products/ProductForm';
+import { ProductForm, ProductFormActions } from '@/components/products/ProductForm';
 import {
   useCategories,
   useCreateProduct,
@@ -408,13 +408,18 @@ export default function InventoryPage() {
         title={editing ? t.products.edit : t.products.add}
         subtitle={editing ? t.products.editSubtitle : t.products.addSubtitle}
         xwide
+        footer={
+          <ProductFormActions
+            initial={editing}
+            loading={createMut.isPending || updateMut.isPending}
+            onCancel={() => setDrawerOpen(false)}
+          />
+        }
       >
         <ProductForm
           initial={editing}
           categories={categoriesQ.data}
           suppliers={suppliersQ.data}
-          loading={createMut.isPending || updateMut.isPending}
-          onCancel={() => setDrawerOpen(false)}
           onSubmit={(payload) => {
             if (editing) {
               updateMut.mutate(

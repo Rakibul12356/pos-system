@@ -66,7 +66,7 @@ function deltaPercent(today, yesterday) {
   return Math.round(((today - yesterday) / yesterday) * 100);
 }
 
-function StatCard({ label, value, icon: Icon, tone = 'emerald', hint, trend }) {
+function StatCard({ label, value, icon: Icon, tone = 'emerald', hint, trend, to }) {
   const tones = {
     emerald: 'bg-emerald-50 text-emerald-700',
     amber: 'bg-amber-50 text-amber-700',
@@ -76,31 +76,42 @@ function StatCard({ label, value, icon: Icon, tone = 'emerald', hint, trend }) {
     violet: 'bg-teal-50 text-teal-700',
   };
 
-  return (
-    <div className="card relative overflow-hidden p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-slate-500">{label}</p>
-          <p className="mt-2 truncate text-2xl font-bold tracking-tight text-slate-900">{value}</p>
-          {hint ? <p className="mt-1.5 text-xs text-slate-400">{hint}</p> : null}
-          {typeof trend === 'number' ? (
-            <p
-              className={cn(
-                'mt-2 inline-flex items-center gap-1 text-xs font-semibold',
-                trend >= 0 ? 'text-emerald-600' : 'text-rose-600',
-              )}
-            >
-              {trend >= 0 ? <ArrowUpRight className="h-3.5 w-3.5" /> : <ArrowDownRight className="h-3.5 w-3.5" />}
-              {Math.abs(trend)}% {t.dashboard.vsYesterday}
-            </p>
-          ) : null}
-        </div>
-        <div className={cn('rounded-xl p-2.5', tones[tone])}>
-          <Icon className="h-5 w-5" />
-        </div>
+  const inner = (
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-slate-500">{label}</p>
+        <p className="mt-2 truncate text-2xl font-bold tracking-tight text-slate-900">{value}</p>
+        {hint ? <p className="mt-1.5 text-xs text-slate-400">{hint}</p> : null}
+        {typeof trend === 'number' ? (
+          <p
+            className={cn(
+              'mt-2 inline-flex items-center gap-1 text-xs font-semibold',
+              trend >= 0 ? 'text-emerald-600' : 'text-rose-600',
+            )}
+          >
+            {trend >= 0 ? <ArrowUpRight className="h-3.5 w-3.5" /> : <ArrowDownRight className="h-3.5 w-3.5" />}
+            {Math.abs(trend)}% {t.dashboard.vsYesterday}
+          </p>
+        ) : null}
+      </div>
+      <div className={cn('rounded-xl p-2.5', tones[tone])}>
+        <Icon className="h-5 w-5" />
       </div>
     </div>
   );
+
+  if (to) {
+    return (
+      <Link
+        to={to}
+        className="card relative block overflow-hidden p-4 transition hover:border-brand-300 hover:shadow-md"
+      >
+        {inner}
+      </Link>
+    );
+  }
+
+  return <div className="card relative overflow-hidden p-4">{inner}</div>;
 }
 
 function Panel({ title, action, children, className }) {
@@ -152,15 +163,60 @@ function SalesDiffTooltip({ active, payload, label, fmt }) {
   );
 }
 
+function ProfitExpenseTooltip({ active, payload, label, fmt }) {
+  if (!active || !payload?.length) return null;
+  const row = payload[0]?.payload;
+  const net = (row?.profit || 0) - (row?.expense || 0);
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white p-2.5 text-xs shadow-lg">
+      <div className="mb-1.5 flex items-center justify-between gap-3">
+        <span className="font-semibold text-slate-700">{label}</span>
+        <span
+          className={cn(
+            'rounded-md px-2 py-0.5 font-bold text-white',
+            net >= 0 ? 'bg-brand-500' : 'bg-rose-500',
+          )}
+        >
+          Net: {net >= 0 ? `+${fmt(net)}` : `-${fmt(Math.abs(net))}`}
+        </span>
+      </div>
+      <div className="space-y-1">
+        <div className="flex items-center justify-between gap-4 text-slate-600">
+          <span className="flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-brand-500" />
+            Sales
+          </span>
+          <span className="font-semibold text-slate-900">{fmt(row?.total || 0)}</span>
+        </div>
+        <div className="flex items-center justify-between gap-4 text-slate-600">
+          <span className="flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-blue-500" />
+            Profit
+          </span>
+          <span className="font-semibold text-slate-900">{fmt(row?.profit || 0)}</span>
+        </div>
+        <div className="flex items-center justify-between gap-4 text-slate-600">
+          <span className="flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-rose-500" />
+            Expense
+          </span>
+          <span className="font-semibold text-slate-900">{fmt(row?.expense || 0)}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function DashboardPage() {
   const qc = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const [salesRange, setSalesRange] = useState('7d');
   const [diffRange, setDiffRange] = useState('7d');
+  const [pnlRange, setPnlRange] = useState('7d');
   const [targetType, setTargetType] = useState('daily');
   const [targetOpen, setTargetOpen] = useState(false);
   const [targetForm, setTargetForm] = useState({ daily: '2500', weekly: '21000' });
-  const { data, isLoading, isError, refetch } = useDashboard(salesRange, diffRange);
+  const { data, isLoading, isError, refetch } = useDashboard(salesRange, diffRange, pnlRange);
   const settingsQ = useQuery({
     queryKey: ['settings'],
     queryFn: async () => (await api.get('/settings')).data,
@@ -221,6 +277,21 @@ export default function DashboardPage() {
       salesDisplay: r.total / 100,
     };
   });
+  const pnlChartData = (data.sales_profit_expense_chart || []).map((r) => ({
+    ...r,
+    label: r.label || r.shortLabel || r.date.slice(5),
+    salesDisplay: (r.total || 0) / 100,
+    profitDisplay: (r.profit || 0) / 100,
+    expenseDisplay: (r.expense || 0) / 100,
+  }));
+  const pnlTotals = pnlChartData.reduce(
+    (acc, r) => ({
+      sales: acc.sales + (r.total || 0),
+      profit: acc.profit + (r.profit || 0),
+      expense: acc.expense + (r.expense || 0),
+    }),
+    { sales: 0, profit: 0, expense: 0 },
+  );
   const maxTopQty = Math.max(...(data.top_products || []).map((p) => p.qty), 1);
   const paymentTotal = (data.payment_mix || []).reduce((s, p) => s + p.amount, 0) || 1;
 
@@ -311,6 +382,7 @@ export default function DashboardPage() {
           value={fmt(data.today_expenses)}
           icon={AlertTriangle}
           tone="rose"
+          to="/accounting"
           hint={`${num(data.low_stock_count)} ${t.dashboard.lowStock.toLowerCase()}`}
         />
       </div>
@@ -540,6 +612,105 @@ export default function DashboardPage() {
                 dataKey="salesDisplay"
                 name="Sales"
                 fill="#22c55e"
+                radius={[4, 4, 0, 0]}
+              />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </Panel>
+
+      {/* Sales, Profit & Expense */}
+      <Panel
+        title={
+          <div className="flex flex-wrap items-center gap-2">
+            <span>Sales, Profit &amp; Expenses</span>
+            <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
+              Sales: {fmt(pnlTotals.sales)}
+            </span>
+            <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700">
+              Profit: {fmt(pnlTotals.profit)}
+            </span>
+            <span className="rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-rose-700">
+              Expense: {fmt(pnlTotals.expense)}
+            </span>
+          </div>
+        }
+        action={
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="hidden items-center gap-3 text-xs font-medium text-slate-500 sm:flex">
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm bg-brand-500" />
+                Sales
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm bg-blue-500" />
+                Profit
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm bg-rose-500" />
+                Expense
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-medium text-slate-400">Show:</span>
+              <select
+                aria-label="Sales profit expense range"
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 outline-none transition hover:border-brand-300 focus:border-brand-500"
+                value={pnlRange}
+                onChange={(e) => setPnlRange(e.target.value)}
+              >
+                {SALES_RANGES.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        }
+      >
+        <div className="h-72">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              data={pnlChartData}
+              barSize={pnlChartData.length <= 7 ? 26 : pnlChartData.length <= 15 ? 14 : 7}
+              barGap={pnlChartData.length <= 7 ? 4 : pnlChartData.length <= 15 ? 3 : 2}
+              barCategoryGap="18%"
+            >
+              <CartesianGrid vertical={false} stroke="#f1f5f9" />
+              <XAxis
+                dataKey="label"
+                tick={{ fontSize: 12, fill: '#94a3b8' }}
+                axisLine={false}
+                tickLine={false}
+              />
+              <YAxis
+                tick={{ fontSize: 12, fill: '#94a3b8' }}
+                axisLine={false}
+                tickLine={false}
+                width={56}
+                tickFormatter={(v) => `৳${num(v)}`}
+              />
+              <Tooltip
+                cursor={{ fill: 'rgba(148, 163, 184, 0.08)' }}
+                content={<ProfitExpenseTooltip fmt={fmt} />}
+              />
+              <Bar
+                dataKey="salesDisplay"
+                name="Sales"
+                fill="#22c55e"
+                radius={[4, 4, 0, 0]}
+              />
+              <Bar
+                dataKey="profitDisplay"
+                name="Profit"
+                fill="#3b82f6"
+                radius={[4, 4, 0, 0]}
+              />
+              <Bar
+                dataKey="expenseDisplay"
+                name="Expense"
+                fill="#f43f5e"
                 radius={[4, 4, 0, 0]}
               />
             </BarChart>

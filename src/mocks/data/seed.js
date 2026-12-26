@@ -37,15 +37,38 @@ export function createSeedDb() {
     },
   ];
 
+  const dhakaDate = (iso) =>
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Dhaka',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date(iso));
+
+  const monthsAgoDate = (mAgo, dayOfMonth = 10, hour = 12) => {
+    const d = new Date();
+    d.setMonth(d.getMonth() - mAgo, Math.min(dayOfMonth, 28));
+    d.setHours(hour, 15, 0, 0);
+    return d.toISOString();
+  };
+
   const categories = [
-    { id: 'cat_rice', name: 'Rice & Lentils', sort: 1 },
-    { id: 'cat_oil', name: 'Oil & Spices', sort: 2 },
-    { id: 'cat_dairy', name: 'Dairy & Eggs', sort: 3 },
-    { id: 'cat_snacks', name: 'Snacks', sort: 4 },
-    { id: 'cat_drinks', name: 'Drinks', sort: 5 },
-    { id: 'cat_personal', name: 'Personal Care', sort: 6 },
-    { id: 'cat_home', name: 'Household', sort: 7 },
-    { id: 'cat_fresh', name: 'Fresh Produce', sort: 8 },
+    { id: 'cat_rice', name: 'Rice & Lentils', parent_id: null, sort: 1 },
+    { id: 'cat_oil', name: 'Oil & Spices', parent_id: null, sort: 2 },
+    { id: 'cat_dairy', name: 'Dairy & Eggs', parent_id: null, sort: 3 },
+    { id: 'cat_snacks', name: 'Snacks', parent_id: null, sort: 4 },
+    { id: 'cat_drinks', name: 'Drinks', parent_id: null, sort: 5 },
+    { id: 'cat_personal', name: 'Personal Care', parent_id: null, sort: 6 },
+    { id: 'cat_home', name: 'Household', parent_id: null, sort: 7 },
+    { id: 'cat_fresh', name: 'Fresh Produce', parent_id: null, sort: 8 },
+    { id: 'sub_miniket', name: 'Miniket & Nazirshail', parent_id: 'cat_rice', sort: 9 },
+    { id: 'sub_lentils', name: 'Lentils & Pulses', parent_id: 'cat_rice', sort: 10 },
+    { id: 'sub_cooking_oil', name: 'Cooking Oil', parent_id: 'cat_oil', sort: 11 },
+    { id: 'sub_spices', name: 'Spices & Masala', parent_id: 'cat_oil', sort: 12 },
+    { id: 'sub_biscuits', name: 'Biscuits', parent_id: 'cat_snacks', sort: 13 },
+    { id: 'sub_chips', name: 'Chips & Chanachur', parent_id: 'cat_snacks', sort: 14 },
+    { id: 'sub_soft', name: 'Soft Drinks', parent_id: 'cat_drinks', sort: 15 },
+    { id: 'sub_water', name: 'Water & Tea', parent_id: 'cat_drinks', sort: 16 },
   ];
 
   const products = [
@@ -173,60 +196,58 @@ export function createSeedDb() {
   const cashbook = [];
   const cashiers = ['usr_cashier', 'usr_admin'];
 
-  for (let day = 6; day >= 0; day--) {
-    const salesCount = 3 + ((6 - day) % 3);
-    for (let s = 0; s < salesCount; s++) {
-      const p1 = products[(day + s) % products.length];
-      const p2 = products[(day + s + 3) % products.length];
-      const qty1 = 1 + (s % 3);
-      const qty2 = 1 + ((s + 1) % 2);
-      const line1 = {
-        product_id: p1.id,
-        name: p1.name,
-        qty: qty1,
-        unit_price: p1.sale_price,
-        cost_price: p1.cost_price,
-        discount: 0,
-        line_total: p1.sale_price * qty1,
-      };
-      const line2 = {
-        product_id: p2.id,
-        name: p2.name,
-        qty: qty2,
-        unit_price: p2.sale_price,
-        cost_price: p2.cost_price,
-        discount: 0,
-        line_total: p2.sale_price * qty2,
-      };
-      const subtotal = line1.line_total + line2.line_total;
-      const vat = Math.round(subtotal * 0.05);
-      const total = subtotal + vat;
-      const cashier = cashiers[(day + s) % cashiers.length];
-      const saleId = uid('sale');
-      const created_at = daysAgo(day, 10 + s);
-      const customer = s % 4 === 0 ? customers[0] : null;
-      const method = customer && s % 4 === 0 ? 'due' : s % 3 === 0 ? 'bkash' : 'cash';
+  const addDummySale = (created_at, seedA, seedB, { adjustStock = false } = {}) => {
+    const p1 = products[seedA % products.length];
+    const p2 = products[(seedA + seedB + 3) % products.length];
+    const qty1 = 1 + (seedB % 3);
+    const qty2 = 1 + ((seedB + 1) % 2);
+    const line1 = {
+      product_id: p1.id,
+      name: p1.name,
+      qty: qty1,
+      unit_price: p1.sale_price,
+      cost_price: p1.cost_price,
+      discount: 0,
+      line_total: p1.sale_price * qty1,
+    };
+    const line2 = {
+      product_id: p2.id,
+      name: p2.name,
+      qty: qty2,
+      unit_price: p2.sale_price,
+      cost_price: p2.cost_price,
+      discount: 0,
+      line_total: p2.sale_price * qty2,
+    };
+    const subtotal = line1.line_total + line2.line_total;
+    const vat = Math.round(subtotal * 0.05);
+    const total = subtotal + vat;
+    const cashier = cashiers[(seedA + seedB) % cashiers.length];
+    const saleId = uid('sale');
+    const customer = seedB % 4 === 0 ? customers[seedA % customers.length] : null;
+    const method = customer && seedB % 4 === 0 ? 'due' : seedB % 3 === 0 ? 'bkash' : 'cash';
 
-      sales.push({
-        id: saleId,
-        invoice_no: `INV-${1000 + sales.length + 1}`,
-        items: [line1, line2],
-        subtotal,
-        discount: 0,
-        vat,
-        vat_enabled: true,
-        total,
-        payments: [{ method, amount: method === 'due' ? 0 : total }],
-        paid_amount: method === 'due' ? 0 : total,
-        due_amount: method === 'due' ? total : 0,
-        customer_id: customer?.id || null,
-        customer_name: customer?.name || null,
-        status: 'completed',
-        branch_id: BRANCH,
-        created_by: cashier,
-        created_at,
-      });
+    sales.push({
+      id: saleId,
+      invoice_no: `INV-${1000 + sales.length + 1}`,
+      items: [line1, line2],
+      subtotal,
+      discount: 0,
+      vat,
+      vat_enabled: true,
+      total,
+      payments: [{ method, amount: method === 'due' ? 0 : total }],
+      paid_amount: method === 'due' ? 0 : total,
+      due_amount: method === 'due' ? total : 0,
+      customer_id: customer?.id || null,
+      customer_name: customer?.name || null,
+      status: 'completed',
+      branch_id: BRANCH,
+      created_by: cashier,
+      created_at,
+    });
 
+    if (adjustStock) {
       [line1, line2].forEach((line) => {
         const prod = products.find((p) => p.id === line.product_id);
         if (prod) prod.stock = Math.max(0, prod.stock - line.qty);
@@ -242,70 +263,91 @@ export function createSeedDb() {
           created_at,
         });
       });
+    }
 
-      if (method !== 'due') {
-        cashbook.push({
-          id: uid('cb'),
-          type: 'in',
-          category: 'sale',
-          amount: total,
-          method,
-          ref_id: saleId,
-          note: `Sale ${saleId}`,
-          branch_id: BRANCH,
-          created_by: cashier,
-          created_at,
-        });
-      }
+    if (method !== 'due') {
+      cashbook.push({
+        id: uid('cb'),
+        type: 'in',
+        category: 'sale',
+        amount: total,
+        method,
+        ref_id: saleId,
+        note: `Sale ${saleId}`,
+        branch_id: BRANCH,
+        created_by: cashier,
+        created_at,
+      });
+    }
+  };
+
+  // Daily sales across the past 30 days (adjusting stock only for the most recent 7 days)
+  for (let day = 29; day >= 0; day -= 1) {
+    const salesCount = day <= 6 ? 3 + ((6 - day) % 3) : 2 + (day % 4);
+    for (let s = 0; s < salesCount; s += 1) {
+      addDummySale(daysAgo(day, 10 + s), day + s, s, { adjustStock: day <= 6 });
     }
   }
 
-  expenses.push(
-    {
-      id: uid('exp'),
-      category: 'Rent',
-      amount: 2500000,
-      note: 'Shop rent',
-      branch_id: BRANCH,
-      created_by: 'usr_admin',
-      created_at: daysAgo(2, 9),
-    },
-    {
-      id: uid('exp'),
-      category: 'Electricity',
-      amount: 450000,
-      note: 'Utility bill',
-      branch_id: BRANCH,
-      created_by: 'usr_admin',
-      created_at: daysAgo(1, 11),
-    },
-    {
-      id: uid('exp'),
-      category: 'Transport',
-      amount: 80000,
-      note: 'Goods delivery',
-      branch_id: BRANCH,
-      created_by: 'usr_cashier',
-      created_at: daysAgo(0, 8),
-    },
-  );
+  // Monthly historical sales for months 1..11 ago (for 3m / 6m / 12m charts)
+  for (let mAgo = 1; mAgo <= 11; mAgo += 1) {
+    const count = 8 + (mAgo % 5);
+    for (let s = 0; s < count; s += 1) {
+      const dayOfMonth = 2 + ((s * 3 + mAgo) % 25);
+      addDummySale(monthsAgoDate(mAgo, dayOfMonth, 11 + (s % 6)), mAgo * 3 + s, s);
+    }
+  }
 
-  expenses.forEach((e) => {
+  const addDummyExpense = (category, amount, note, created_at, method = 'cash', created_by = 'usr_admin', ref = '') => {
+    const exp = {
+      id: uid('exp'),
+      category,
+      amount,
+      method,
+      expense_date: dhakaDate(created_at),
+      reference: ref,
+      note,
+      branch_id: BRANCH,
+      created_by,
+      created_at,
+    };
+    expenses.push(exp);
     cashbook.push({
       id: uid('cb'),
       type: 'out',
       category: 'expense',
-      amount: e.amount,
-      method: 'cash',
-      ref_id: e.id,
-      note: e.note,
+      amount: exp.amount,
+      method: exp.method,
+      ref_id: exp.id,
+      note: exp.note || exp.category,
       branch_id: BRANCH,
-      created_by: e.created_by,
-      created_at: e.created_at,
+      created_by: exp.created_by,
+      created_at: exp.created_at,
     });
-  });
+  };
+
+  // Recent 30 days expenses
+  addDummyExpense('Rent', 1800000, 'Shop monthly rent', daysAgo(2, 9), 'bank', 'usr_admin', 'EXP-101');
+  addDummyExpense('Electricity', 450000, 'DESCO utility bill', daysAgo(1, 11), 'bkash', 'usr_admin', 'EXP-102');
+  addDummyExpense('Transport', 80000, 'Goods delivery van', daysAgo(0, 8), 'cash', 'usr_cashier', 'EXP-103');
+  addDummyExpense('Supplies', 125000, 'Shopping bags & thermal rolls', daysAgo(4, 14), 'cash', 'usr_admin', 'EXP-104');
+  addDummyExpense('Salary', 1200000, 'Staff salary', daysAgo(6, 10), 'bank', 'usr_admin', 'EXP-105');
+  addDummyExpense('Maintenance', 95000, 'Freezer servicing', daysAgo(9, 15), 'nagad', 'usr_admin', 'EXP-106');
+  addDummyExpense('Utilities', 150000, 'Internet & water bill', daysAgo(12, 11), 'bkash', 'usr_admin', 'EXP-107');
+  addDummyExpense('Transport', 110000, 'Wholesale market pickup', daysAgo(16, 9), 'cash', 'usr_cashier', 'EXP-108');
+  addDummyExpense('Marketing', 200000, 'Shop banner & leaflets', daysAgo(21, 16), 'bkash', 'usr_admin', 'EXP-109');
+  addDummyExpense('Packaging', 75000, 'Packing tape & boxes', daysAgo(26, 13), 'cash', 'usr_cashier', 'EXP-110');
+
+  // Monthly historical expenses for months 1..11 ago
+  for (let mAgo = 1; mAgo <= 11; mAgo += 1) {
+    addDummyExpense('Rent', 1800000, 'Shop monthly rent', monthsAgoDate(mAgo, 3, 10), 'bank', 'usr_admin', `EXP-M${mAgo}1`);
+    addDummyExpense('Salary', 1200000, 'Staff salary', monthsAgoDate(mAgo, 5, 11), 'bank', 'usr_admin', `EXP-M${mAgo}2`);
+    addDummyExpense('Electricity', 380000 + (mAgo % 3) * 40000, 'Utility bill', monthsAgoDate(mAgo, 12, 12), 'bkash', 'usr_admin', `EXP-M${mAgo}3`);
+    addDummyExpense('Transport', 90000 + (mAgo % 4) * 20000, 'Goods transport', monthsAgoDate(mAgo, 19, 14), 'cash', 'usr_cashier', `EXP-M${mAgo}4`);
+  }
 
   return {
+    seedVersion: 3,
     users,
     categories,
     products,
