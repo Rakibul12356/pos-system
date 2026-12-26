@@ -1,18 +1,17 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Eye, Plus, Search, Truck, Wallet, Banknote } from 'lucide-react';
+import { Banknote, Eye, Plus, Search, Truck, Wallet } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { DataTable } from '@/components/common/DataTable';
+import { DuePaymentModal } from '@/components/common/DuePaymentModal';
 import { StockStatCard } from '@/components/inventory/StockStatCard';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
-import { Select } from '@/components/ui/Select';
-import { PURCHASE_METHODS } from '@/components/products/purchasePaymentUtils';
 import { useCreateSupplier, usePaySupplier, useSuppliers } from '@/hooks/customers/useCustomers';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import { formatTaka, fromPaisa, toPaisa } from '@/lib/utils';
+import { formatTaka } from '@/lib/utils';
 import { t } from '@/config/strings';
 
 export default function SuppliersPage() {
@@ -20,7 +19,6 @@ export default function SuppliersPage() {
   const [open, setOpen] = useState(false);
   const [payOpen, setPayOpen] = useState(null);
   const [form, setForm] = useState({ name: '', mobile: '', address: '' });
-  const [payForm, setPayForm] = useState({ amount: '', method: 'cash', note: '' });
   const debounced = useDebouncedValue(q);
   const suppliersQ = useSuppliers(debounced);
   const createMut = useCreateSupplier();
@@ -44,13 +42,8 @@ export default function SuppliersPage() {
     {
       accessorKey: 'name',
       header: t.common.name,
-      cell: ({ row }) => (
-        <Link
-          to={`/suppliers/${row.original.id}`}
-          className="font-semibold text-brand-700 hover:underline"
-        >
-          {row.original.name}
-        </Link>
+      cell: ({ getValue }) => (
+        <span className="font-semibold text-slate-800">{getValue()}</span>
       ),
     },
     { accessorKey: 'mobile', header: t.common.mobile },
@@ -93,21 +86,14 @@ export default function SuppliersPage() {
           <Link to={`/suppliers/${row.original.id}`}>
             <Button variant="ghost" className="h-8 gap-1 px-2 text-slate-700">
               <Eye className="h-3.5 w-3.5" />
-              View
+              Details
             </Button>
           </Link>
           <Button
             variant="ghost"
             className="h-8 gap-1 px-2 text-emerald-700"
             disabled={(row.original.payable_balance || 0) <= 0}
-            onClick={() => {
-              setPayOpen(row.original);
-              setPayForm({
-                amount: String(fromPaisa(row.original.payable_balance || 0)),
-                method: 'cash',
-                note: '',
-              });
-            }}
+            onClick={() => setPayOpen(row.original)}
           >
             <Banknote className="h-3.5 w-3.5" />
             Pay Due
@@ -208,79 +194,19 @@ export default function SuppliersPage() {
         </form>
       </Modal>
 
-      <Modal
+      <DuePaymentModal
         open={Boolean(payOpen)}
         onClose={() => setPayOpen(null)}
         title={`Pay Due: ${payOpen?.name || ''}`}
-      >
-        {payOpen ? (
-          <form
-            className="space-y-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              payMut.mutate(
-                {
-                  id: payOpen.id,
-                  payload: {
-                    amount: toPaisa(payForm.amount),
-                    method: payForm.method,
-                    note: payForm.note,
-                  },
-                },
-                {
-                  onSuccess: () => {
-                    setPayOpen(null);
-                    setPayForm({ amount: '', method: 'cash', note: '' });
-                  },
-                },
-              );
-            }}
-          >
-            <div className="flex items-center justify-between rounded-xl bg-amber-50 px-3 py-2.5 text-sm">
-              <span className="font-medium text-amber-800">Current Total Due</span>
-              <span className="text-base font-extrabold text-amber-700">
-                {formatTaka(payOpen.payable_balance || 0)}
-              </span>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Input
-                label={`${t.accounting.amount} (৳) *`}
-                type="number"
-                min="0.01"
-                step="0.01"
-                value={payForm.amount}
-                onChange={(e) => setPayForm((s) => ({ ...s, amount: e.target.value }))}
-                required
-              />
-              <Select
-                label={t.pos.paymentMethod}
-                value={payForm.method}
-                onChange={(e) => setPayForm((s) => ({ ...s, method: e.target.value }))}
-              >
-                {PURCHASE_METHODS.map((m) => (
-                  <option key={m.value} value={m.value}>
-                    {m.label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <Input
-              label={t.common.notes}
-              value={payForm.note}
-              onChange={(e) => setPayForm((s) => ({ ...s, note: e.target.value }))}
-              placeholder="Optional payment note"
-            />
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="secondary" onClick={() => setPayOpen(null)}>
-                {t.common.cancel}
-              </Button>
-              <Button type="submit" disabled={payMut.isPending}>
-                Confirm Payment
-              </Button>
-            </div>
-          </form>
-        ) : null}
-      </Modal>
+        currentDue={payOpen?.payable_balance || 0}
+        loading={payMut.isPending}
+        onSubmit={(payload) => {
+          payMut.mutate(
+            { id: payOpen.id, payload },
+            { onSuccess: () => setPayOpen(null) },
+          );
+        }}
+      />
     </div>
   );
 }

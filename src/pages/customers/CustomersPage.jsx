@@ -3,20 +3,19 @@ import { Link } from 'react-router-dom';
 import { Banknote, Eye, Plus, Search, Users, Wallet } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { DataTable } from '@/components/common/DataTable';
+import { DuePaymentModal } from '@/components/common/DuePaymentModal';
 import { StockStatCard } from '@/components/inventory/StockStatCard';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
-import { Select } from '@/components/ui/Select';
-import { PURCHASE_METHODS } from '@/components/products/purchasePaymentUtils';
 import {
   useCreateCustomer,
   useCustomers,
   useReceivePayment,
 } from '@/hooks/customers/useCustomers';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import { formatTaka, fromPaisa, toPaisa } from '@/lib/utils';
+import { formatTaka } from '@/lib/utils';
 import { t } from '@/config/strings';
 
 export default function CustomersPage() {
@@ -24,7 +23,6 @@ export default function CustomersPage() {
   const [open, setOpen] = useState(false);
   const [receiveOpen, setReceiveOpen] = useState(null);
   const [form, setForm] = useState({ name: '', mobile: '', address: '' });
-  const [payForm, setPayForm] = useState({ amount: '', method: 'cash', note: '' });
   const debounced = useDebouncedValue(q);
   const customersQ = useCustomers(debounced);
   const createMut = useCreateCustomer();
@@ -85,14 +83,7 @@ export default function CustomersPage() {
             variant="ghost"
             className="h-8 gap-1 px-2 text-emerald-700"
             disabled={(row.original.due_balance || 0) <= 0}
-            onClick={() => {
-              setReceiveOpen(row.original);
-              setPayForm({
-                amount: String(fromPaisa(row.original.due_balance || 0)),
-                method: 'cash',
-                note: '',
-              });
-            }}
+            onClick={() => setReceiveOpen(row.original)}
           >
             <Banknote className="h-3.5 w-3.5" />
             Receive Money
@@ -193,79 +184,19 @@ export default function CustomersPage() {
         </form>
       </Modal>
 
-      <Modal
+      <DuePaymentModal
         open={Boolean(receiveOpen)}
         onClose={() => setReceiveOpen(null)}
         title={`Receive Money: ${receiveOpen?.name || ''}`}
-      >
-        {receiveOpen ? (
-          <form
-            className="space-y-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              receiveMut.mutate(
-                {
-                  id: receiveOpen.id,
-                  payload: {
-                    amount: toPaisa(payForm.amount),
-                    method: payForm.method,
-                    note: payForm.note,
-                  },
-                },
-                {
-                  onSuccess: () => {
-                    setReceiveOpen(null);
-                    setPayForm({ amount: '', method: 'cash', note: '' });
-                  },
-                },
-              );
-            }}
-          >
-            <div className="flex items-center justify-between rounded-xl bg-amber-50 px-3 py-2.5 text-sm">
-              <span className="font-medium text-amber-800">Current Total Due</span>
-              <span className="text-base font-extrabold text-amber-700">
-                {formatTaka(receiveOpen.due_balance || 0)}
-              </span>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Input
-                label={`${t.accounting.amount} (৳) *`}
-                type="number"
-                min="0.01"
-                step="0.01"
-                value={payForm.amount}
-                onChange={(e) => setPayForm((s) => ({ ...s, amount: e.target.value }))}
-                required
-              />
-              <Select
-                label={t.pos.paymentMethod}
-                value={payForm.method}
-                onChange={(e) => setPayForm((s) => ({ ...s, method: e.target.value }))}
-              >
-                {PURCHASE_METHODS.map((m) => (
-                  <option key={m.value} value={m.value}>
-                    {m.label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <Input
-              label={t.common.notes}
-              value={payForm.note}
-              onChange={(e) => setPayForm((s) => ({ ...s, note: e.target.value }))}
-              placeholder="Optional payment note"
-            />
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="secondary" onClick={() => setReceiveOpen(null)}>
-                {t.common.cancel}
-              </Button>
-              <Button type="submit" disabled={receiveMut.isPending}>
-                Confirm Payment
-              </Button>
-            </div>
-          </form>
-        ) : null}
-      </Modal>
+        currentDue={receiveOpen?.due_balance || 0}
+        loading={receiveMut.isPending}
+        onSubmit={(payload) => {
+          receiveMut.mutate(
+            { id: receiveOpen.id, payload },
+            { onSuccess: () => setReceiveOpen(null) },
+          );
+        }}
+      />
     </div>
   );
 }

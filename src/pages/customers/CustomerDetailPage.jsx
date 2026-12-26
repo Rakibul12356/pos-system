@@ -2,18 +2,15 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Banknote, Receipt, Wallet } from 'lucide-react';
 import { PageHeader } from '@/components/common/PageHeader';
+import { DuePaymentModal } from '@/components/common/DuePaymentModal';
 import { ErrorState } from '@/components/common/ErrorState';
 import { StockStatCard } from '@/components/inventory/StockStatCard';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
-import { Modal } from '@/components/ui/Modal';
-import { Select } from '@/components/ui/Select';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { DataTable } from '@/components/common/DataTable';
-import { PURCHASE_METHODS } from '@/components/products/purchasePaymentUtils';
 import { useCustomer, useReceivePayment } from '@/hooks/customers/useCustomers';
-import { cn, formatDhaka, formatTaka, fromPaisa, toPaisa } from '@/lib/utils';
+import { cn, formatDhaka, formatTaka } from '@/lib/utils';
 import { t } from '@/config/strings';
 
 export default function CustomerDetailPage() {
@@ -22,7 +19,6 @@ export default function CustomerDetailPage() {
   const receive = useReceivePayment();
   const [tab, setTab] = useState('sales');
   const [open, setOpen] = useState(false);
-  const [payForm, setPayForm] = useState({ amount: '', method: 'cash', note: '' });
 
   if (isLoading) return <Skeleton className="h-64 w-full" />;
   if (isError || !data) return <ErrorState onRetry={refetch} />;
@@ -115,14 +111,7 @@ export default function CustomerDetailPage() {
             </Link>
             <Button
               disabled={(data.due_balance || 0) <= 0}
-              onClick={() => {
-                setPayForm({
-                  amount: String(fromPaisa(data.due_balance || 0)),
-                  method: 'cash',
-                  note: '',
-                });
-                setOpen(true);
-              }}
+              onClick={() => setOpen(true)}
             >
               <Banknote className="h-4 w-4" />
               Receive Money
@@ -179,73 +168,16 @@ export default function CustomerDetailPage() {
         <DataTable columns={paymentColumns} data={paymentsList} />
       )}
 
-      <Modal open={open} onClose={() => setOpen(false)} title={`Receive Money: ${data.name}`}>
-        <form
-          className="space-y-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            receive.mutate(
-              {
-                id,
-                payload: {
-                  amount: toPaisa(payForm.amount),
-                  method: payForm.method,
-                  note: payForm.note,
-                },
-              },
-              {
-                onSuccess: () => {
-                  setOpen(false);
-                  setPayForm({ amount: '', method: 'cash', note: '' });
-                },
-              },
-            );
-          }}
-        >
-          <div className="flex items-center justify-between rounded-xl bg-amber-50 px-3 py-2.5 text-sm">
-            <span className="font-medium text-amber-800">Current Total Due</span>
-            <span className="text-base font-extrabold text-amber-700">
-              {formatTaka(data.due_balance || 0)}
-            </span>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Input
-              label={`${t.accounting.amount} (৳) *`}
-              type="number"
-              min="0.01"
-              step="0.01"
-              value={payForm.amount}
-              onChange={(e) => setPayForm((s) => ({ ...s, amount: e.target.value }))}
-              required
-            />
-            <Select
-              label={t.pos.paymentMethod}
-              value={payForm.method}
-              onChange={(e) => setPayForm((s) => ({ ...s, method: e.target.value }))}
-            >
-              {PURCHASE_METHODS.map((m) => (
-                <option key={m.value} value={m.value}>
-                  {m.label}
-                </option>
-              ))}
-            </Select>
-          </div>
-          <Input
-            label={t.common.notes}
-            value={payForm.note}
-            onChange={(e) => setPayForm((s) => ({ ...s, note: e.target.value }))}
-            placeholder="Optional payment note"
-          />
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
-              {t.common.cancel}
-            </Button>
-            <Button type="submit" disabled={receive.isPending}>
-              Confirm Payment
-            </Button>
-          </div>
-        </form>
-      </Modal>
+      <DuePaymentModal
+        open={open}
+        onClose={() => setOpen(false)}
+        title={`Receive Money: ${data.name}`}
+        currentDue={data.due_balance || 0}
+        loading={receive.isPending}
+        onSubmit={(payload) => {
+          receive.mutate({ id, payload }, { onSuccess: () => setOpen(false) });
+        }}
+      />
     </div>
   );
 }
