@@ -28,6 +28,7 @@ import {
   Receipt,
   ShoppingCart,
   TrendingUp,
+  Truck,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -364,12 +365,15 @@ export default function DashboardPage() {
           value={fmt(data.due_total)}
           icon={Wallet}
           tone="amber"
+          to="/customers"
         />
         <StatCard
-          label={t.dashboard.weekSales}
-          value={fmt(data.week_sales)}
-          icon={Receipt}
+          label={t.dashboard.supplierDue}
+          value={fmt(data.supplier_due_total || 0)}
+          icon={Truck}
           tone="violet"
+          to="/suppliers"
+          hint={`${num(data.supplier_due_count || 0)} suppliers with due`}
         />
         <StatCard
           label={t.dashboard.cashBalance}

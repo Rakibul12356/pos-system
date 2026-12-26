@@ -100,7 +100,7 @@ export default function CustomerDetailPage() {
     <div className="space-y-5">
       <PageHeader
         title={data.name}
-        subtitle={`${data.mobile}${data.address ? ` · ${data.address}` : ''}`}
+        subtitle={`${data.code ? `${data.code} · ` : ''}${data.mobile}${data.address ? ` · ${data.address}` : ''}`}
         actions={
           <>
             <Link to="/customers">

@@ -51,6 +51,31 @@ function shiftRecords(list = [], deltaMs, { syncExpenseDate = false } = {}) {
   });
 }
 
+function ensureCustomerCodes(customers = []) {
+  if (!customers.some((c) => !c.code)) return { customers, changed: false };
+  let maxNum = customers.reduce((max, c) => {
+    const m = /^CS-(\d+)$/i.exec(String(c.code || ''));
+    return m ? Math.max(max, Number(m[1])) : max;
+  }, 1000);
+  // Assign oldest first so seeded customers get CS-1001..CS-1004 and new ones get CS-1005+
+  const ordered = [...customers]
+    .map((c, idx) => ({ c, idx }))
+    .sort((a, b) => ((a.c.created_at || '') > (b.c.created_at || '') ? 1 : -1));
+  const codes = new Array(customers.length);
+  ordered.forEach(({ c, idx }) => {
+    if (c.code) {
+      codes[idx] = c.code;
+    } else {
+      maxNum += 1;
+      codes[idx] = `CS-${maxNum}`;
+    }
+  });
+  return {
+    customers: customers.map((c, idx) => ({ ...c, code: codes[idx] })),
+    changed: true,
+  };
+}
+
 function hydrate() {
   const stored = readStorage();
   const sessionsRaw = localStorage.getItem(`${KEY}:sessions`);
@@ -135,9 +160,11 @@ function hydrate() {
       );
       const missingMovements = fresh.stockMovements.filter((m) => missingSaleIds.has(m.ref_id));
 
+      const { customers: codedCustomers } = ensureCustomerCodes(next.customers);
       const merged = {
         ...next,
         seedVersion: 3,
+        customers: codedCustomers,
         sales: [...(next.sales || []), ...missingSales],
         expenses: [...(next.expenses || []), ...missingExpenses],
         cashbook: [...(next.cashbook || []), ...missingCashbook],
@@ -146,6 +173,12 @@ function hydrate() {
       };
       writeStorage(merged);
       return merged;
+    }
+    const { customers: codedCustomers, changed } = ensureCustomerCodes(stored.customers);
+    if (changed) {
+      const updated = { ...stored, customers: codedCustomers, sessions };
+      writeStorage(updated);
+      return updated;
     }
     return { ...stored, sessions };
   }

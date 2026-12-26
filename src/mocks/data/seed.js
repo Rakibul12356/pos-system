@@ -102,6 +102,7 @@ export function createSeedDb() {
   const customers = [
     {
       id: 'cus_1',
+      code: 'CS-1001',
       name: 'Abdul Karim',
       mobile: '01711112222',
       address: 'Mirpur-10, Dhaka',
@@ -112,6 +113,7 @@ export function createSeedDb() {
     },
     {
       id: 'cus_2',
+      code: 'CS-1002',
       name: 'Fatema Begum',
       mobile: '01822223333',
       address: 'Uttara Sector 7',
@@ -122,6 +124,7 @@ export function createSeedDb() {
     },
     {
       id: 'cus_3',
+      code: 'CS-1003',
       name: 'Rafiqul Islam',
       mobile: '01933334444',
       address: 'Mohammadpur',
@@ -132,6 +135,7 @@ export function createSeedDb() {
     },
     {
       id: 'cus_4',
+      code: 'CS-1004',
       name: 'Nazma Akter',
       mobile: '01644445555',
       address: 'Banani',

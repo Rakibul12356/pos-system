@@ -143,6 +143,8 @@ export async function localRequest(method, url, body, config = {}) {
     const month_sales = sumTotal(activeSales.filter((s) => saleDate(s).startsWith(monthPrefix)));
 
     const due_total = db.customers.reduce((s, c) => s + c.due_balance, 0);
+    const supplier_due_total = db.suppliers.reduce((s, sup) => s + (sup.payable_balance || 0), 0);
+    const supplier_due_count = db.suppliers.filter((sup) => (sup.payable_balance || 0) > 0).length;
     const today_expenses = db.expenses
       .filter((e) => expDate(e) === today)
       .reduce((s, e) => s + e.amount, 0);
@@ -268,6 +270,8 @@ export async function localRequest(method, url, body, config = {}) {
       today_expenses,
       cash_balance,
       due_total,
+      supplier_due_total,
+      supplier_due_count,
       products_count: db.products.filter((p) => p.active).length,
       customers_count: db.customers.length,
       invoices_count: activeSales.length,
@@ -921,13 +925,25 @@ export async function localRequest(method, url, body, config = {}) {
     requireUser(headers);
     const q = String(params.q || '').toLowerCase();
     let list = [...db.customers];
-    if (q) list = list.filter((c) => c.name.toLowerCase().includes(q) || c.mobile.includes(q));
+    if (q) {
+      list = list.filter(
+        (c) =>
+          (c.code || '').toLowerCase().includes(q) ||
+          c.name.toLowerCase().includes(q) ||
+          c.mobile.includes(q),
+      );
+    }
     return ok(list);
   }
   if (m === 'post' && path === '/customers') {
     const user = requireUser(headers);
+    const maxCode = db.customers.reduce((max, c) => {
+      const matchCode = /^CS-(\d+)$/i.exec(String(c.code || ''));
+      return matchCode ? Math.max(max, Number(matchCode[1])) : max;
+    }, 1000);
     const customer = {
       id: uid('cus'),
+      code: `CS-${maxCode + 1}`,
       name: body.name,
       mobile: body.mobile,
       address: body.address || '',

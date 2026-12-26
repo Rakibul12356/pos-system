@@ -100,6 +100,7 @@ export const t = {
     todayProfit: "Today's profit",
     todayOrders: "Today's orders",
     dueTotal: 'Customer due',
+    supplierDue: 'Supplier due',
     weekSales: '7-day sales',
     monthSales: 'This month',
     cashBalance: 'Cash on hand',

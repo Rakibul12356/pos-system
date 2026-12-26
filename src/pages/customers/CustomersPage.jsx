@@ -39,9 +39,13 @@ export default function CustomersPage() {
 
   const columns = [
     {
-      id: 'index',
-      header: '#',
-      cell: ({ row }) => <span className="text-slate-400">{row.index + 1}</span>,
+      accessorKey: 'code',
+      header: 'ID',
+      cell: ({ row }) => (
+        <span className="font-mono text-base font-medium text-slate-700">
+          {row.original.code || row.original.id}
+        </span>
+      ),
     },
     {
       accessorKey: 'name',
@@ -127,7 +131,7 @@ export default function CustomersPage() {
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
             className="input h-10 pl-10"
-            placeholder="Search customer by name or mobile…"
+            placeholder="Search by ID, name or mobile…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             aria-label={t.common.search}

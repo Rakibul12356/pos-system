@@ -201,6 +201,7 @@ export function PaymentModal({
           {customer ? (
             <div className="mt-2 flex items-center justify-between rounded-lg bg-brand-50 px-3 py-2 text-sm dark:bg-brand-950/40">
               <span>
+                {customer.code ? `${customer.code} · ` : ''}
                 {customer.name} · {customer.mobile}
               </span>
               <button type="button" className="text-xs underline" onClick={() => setCustomer(null)}>
@@ -220,6 +221,11 @@ export function PaymentModal({
                     }}
                   >
                     <span>
+                      {c.code ? (
+                        <span className="mr-1.5 font-mono text-xs font-semibold text-slate-500">
+                          {c.code}
+                        </span>
+                      ) : null}
                       {c.name} · {c.mobile}
                     </span>
                     <span className="text-xs text-slate-500">{formatTaka(c.due_balance, { bengali })}</span>
