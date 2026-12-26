@@ -53,6 +53,8 @@ export function useCreatePurchase() {
       toast.success(t.common.success);
       qc.invalidateQueries({ queryKey: inventoryKeys.all });
       qc.invalidateQueries({ queryKey: productKeys.all });
+      qc.invalidateQueries({ queryKey: ['suppliers'] });
+      qc.invalidateQueries({ queryKey: ['cashbook'] });
       qc.invalidateQueries({ queryKey: dashboardKeysSafe() });
     },
     onError: (err) => toast.error(err.response?.data?.message || t.common.error),

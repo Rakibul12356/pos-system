@@ -4,6 +4,7 @@ import {
   createSupplier,
   fetchCustomer,
   fetchCustomers,
+  fetchSupplier,
   fetchSuppliers,
   paySupplier,
   receiveCustomerPayment,
@@ -20,6 +21,7 @@ export const customerKeys = {
 export const supplierKeys = {
   all: ['suppliers'],
   list: (q) => ['suppliers', 'list', q],
+  detail: (id) => ['suppliers', 'detail', id],
 };
 
 export function useCustomers(q) {
@@ -68,6 +70,14 @@ export function useSuppliers(q) {
   });
 }
 
+export function useSupplier(id) {
+  return useQuery({
+    queryKey: supplierKeys.detail(id),
+    queryFn: () => fetchSupplier(id),
+    enabled: !!id,
+  });
+}
+
 export function useCreateSupplier() {
   const qc = useQueryClient();
   return useMutation({
@@ -83,9 +93,13 @@ export function usePaySupplier() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, payload }) => paySupplier(id, payload),
-    onSuccess: () => {
+    onSuccess: (_d, vars) => {
       toast.success(t.common.success);
       qc.invalidateQueries({ queryKey: supplierKeys.all });
+      qc.invalidateQueries({ queryKey: supplierKeys.detail(vars.id) });
+      qc.invalidateQueries({ queryKey: ['cashbook'] });
+      qc.invalidateQueries({ queryKey: ['dashboard'] });
     },
+    onError: (err) => toast.error(err.response?.data?.message || t.common.error),
   });
 }

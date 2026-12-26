@@ -488,6 +488,27 @@ export async function localRequest(method, url, body, config = {}) {
     const conflict = findBarcodeConflict(body.barcodes || []);
     if (conflict) err(`Barcode already used: ${conflict}`, 400);
     const now = new Date().toISOString();
+    const initialStock = Number(body.stock) || 0;
+    const costPrice = Number(body.cost_price) || 0;
+    const supplierId = body.supplier_id || null;
+    const pay = body.purchase_payment;
+    const purchaseTotal = initialStock * costPrice;
+
+    let paid = purchaseTotal;
+    let due = 0;
+    if (pay && purchaseTotal > 0) {
+      if (pay.status === 'due') {
+        paid = 0;
+        due = purchaseTotal;
+      } else if (pay.status === 'partial') {
+        paid = Math.min(purchaseTotal, Math.max(0, Number(pay.paid_amount) || 0));
+        due = purchaseTotal - paid;
+      }
+      if (due > 0 && !supplierId) {
+        err('Supplier is required for due purchases', 400);
+      }
+    }
+
     const product = {
       id: uid('prd'),
       name: body.name,
@@ -495,13 +516,13 @@ export async function localRequest(method, url, body, config = {}) {
       subcategory_id: body.subcategory_id || null,
       brand: body.brand || '',
       unit: body.unit || 'pc',
-      cost_price: Number(body.cost_price) || 0,
+      cost_price: costPrice,
       sale_price: Number(body.sale_price) || 0,
       barcodes: body.barcodes || [],
       image: body.image || null,
-      stock: Number(body.stock) || 0,
+      stock: initialStock,
       min_stock: Number(body.min_stock) || 0,
-      supplier_id: body.supplier_id || null,
+      supplier_id: supplierId,
       active: body.active !== false,
       branch_id: 'main',
       created_at: now,
@@ -509,6 +530,61 @@ export async function localRequest(method, url, body, config = {}) {
       updated_at: now,
     };
     db.products.unshift(product);
+
+    if (pay && purchaseTotal > 0) {
+      const purchase = {
+        id: uid('pur'),
+        supplier_id: supplierId,
+        items: [
+          {
+            product_id: product.id,
+            name: product.name,
+            qty: initialStock,
+            cost_price: costPrice,
+          },
+        ],
+        total: purchaseTotal,
+        paid,
+        due,
+        status: due === 0 ? 'paid' : paid === 0 ? 'due' : 'partial',
+        method: pay.method || 'cash',
+        note: String(pay.note || `Initial stock: ${product.name}`).trim(),
+        branch_id: 'main',
+        created_by: user.id,
+        created_at: now,
+      };
+      db.purchases.unshift(purchase);
+      db.stockMovements.unshift({
+        id: uid('mov'),
+        product_id: product.id,
+        type: 'purchase',
+        qty: initialStock,
+        ref_id: purchase.id,
+        note: purchase.note,
+        branch_id: 'main',
+        created_by: user.id,
+        created_at: now,
+      });
+      if (due > 0 && supplierId) {
+        const sup = db.suppliers.find((s) => s.id === supplierId);
+        if (sup) sup.payable_balance += due;
+      }
+      if (paid > 0) {
+        db.cashbook.unshift({
+          id: uid('cb'),
+          type: 'out',
+          category: 'purchase',
+          amount: paid,
+          method: purchase.method,
+          ref_id: purchase.id,
+          note: `Purchase: ${product.name}`,
+          branch_id: 'main',
+          created_by: user.id,
+          created_at: now,
+        });
+      }
+    }
+
     persist();
     return ok(product, 201);
   }
@@ -774,15 +850,25 @@ export async function localRequest(method, url, body, config = {}) {
   if (m === 'post' && path === '/purchases') {
     const user = requireUser(headers);
     const now = new Date().toISOString();
-    const total = (body.items || []).reduce((s, i) => s + i.qty * i.cost_price, 0);
+    const items = (body.items || []).filter((i) => Number(i.qty) > 0);
+    if (!items.length) err('At least one purchase item is required', 400);
+    const total = items.reduce((s, i) => s + Number(i.qty) * Number(i.cost_price), 0);
+    let paid = Math.min(total, Math.max(0, Number(body.paid) || 0));
+    if (body.status === 'paid') paid = total;
+    if (body.status === 'due') paid = 0;
+    const due = Math.max(0, total - paid);
+    if (due > 0 && !body.supplier_id) err('Supplier is required for due purchases', 400);
+
     const purchase = {
       id: uid('pur'),
-      supplier_id: body.supplier_id,
-      items: body.items,
+      supplier_id: body.supplier_id || null,
+      items,
       total,
-      paid: body.paid || 0,
-      due: Math.max(0, total - (body.paid || 0)),
-      note: body.note || '',
+      paid,
+      due,
+      status: due === 0 ? 'paid' : paid === 0 ? 'due' : 'partial',
+      method: body.method || 'cash',
+      note: String(body.note || '').trim(),
       branch_id: 'main',
       created_by: user.id,
       created_at: now,
@@ -790,17 +876,18 @@ export async function localRequest(method, url, body, config = {}) {
     for (const item of purchase.items) {
       const prod = db.products.find((x) => x.id === item.product_id);
       if (prod) {
-        prod.stock += item.qty;
-        if (item.cost_price) prod.cost_price = item.cost_price;
+        prod.stock += Number(item.qty);
+        if (item.cost_price) prod.cost_price = Number(item.cost_price);
+        if (purchase.supplier_id && !prod.supplier_id) prod.supplier_id = purchase.supplier_id;
         prod.updated_at = now;
       }
       db.stockMovements.unshift({
         id: uid('mov'),
         product_id: item.product_id,
         type: 'purchase',
-        qty: item.qty,
+        qty: Number(item.qty),
         ref_id: purchase.id,
-        note: 'Purchase',
+        note: purchase.note || 'Purchase',
         branch_id: 'main',
         created_by: user.id,
         created_at: now,
@@ -816,9 +903,9 @@ export async function localRequest(method, url, body, config = {}) {
         type: 'out',
         category: 'purchase',
         amount: purchase.paid,
-        method: 'cash',
+        method: purchase.method,
         ref_id: purchase.id,
-        note: 'Purchase payment',
+        note: purchase.note || `Purchase: ${items.map((i) => i.name).join(', ')}`,
         branch_id: 'main',
         created_by: user.id,
         created_at: now,
@@ -916,12 +1003,48 @@ export async function localRequest(method, url, body, config = {}) {
   }
 
   // Suppliers
+  const supplierStats = (supplier) => {
+    const purchases = db.purchases.filter((p) => p.supplier_id === supplier.id);
+    const directPayments = (db.supplierPayments || []).filter(
+      (p) => p.supplier_id === supplier.id,
+    );
+    const total_purchased = purchases.reduce((s, p) => s + (p.total || 0), 0);
+    const total_paid =
+      purchases.reduce((s, p) => s + (p.paid || 0), 0) +
+      directPayments.reduce((s, p) => s + (p.amount || 0), 0);
+    return {
+      ...supplier,
+      purchases_count: purchases.length,
+      total_purchased,
+      total_paid,
+    };
+  };
+
   if (m === 'get' && path === '/suppliers') {
     requireUser(headers);
     const q = String(params.q || '').toLowerCase();
-    let list = [...db.suppliers];
+    let list = db.suppliers.map(supplierStats);
     if (q) list = list.filter((s) => s.name.toLowerCase().includes(q) || s.mobile.includes(q));
     return ok(list);
+  }
+  {
+    const p = match(path, '/suppliers/:id');
+    if (m === 'get' && p) {
+      requireUser(headers);
+      const supplier = db.suppliers.find((s) => s.id === p.id);
+      if (!supplier) err('Not found', 404);
+      const purchases = db.purchases
+        .filter((x) => x.supplier_id === supplier.id)
+        .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+      const payments = (db.supplierPayments || [])
+        .filter((x) => x.supplier_id === supplier.id)
+        .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+      return ok({
+        ...supplierStats(supplier),
+        purchases,
+        payments,
+      });
+    }
   }
   if (m === 'post' && path === '/suppliers') {
     const user = requireUser(headers);
@@ -946,6 +1069,7 @@ export async function localRequest(method, url, body, config = {}) {
       const supplier = db.suppliers.find((s) => s.id === p.id);
       if (!supplier) err('Not found', 404);
       const amount = Number(body.amount) || 0;
+      if (amount <= 0) err('Amount must be greater than 0', 400);
       const now = new Date().toISOString();
       supplier.payable_balance = Math.max(0, supplier.payable_balance - amount);
       const payment = {
@@ -953,11 +1077,13 @@ export async function localRequest(method, url, body, config = {}) {
         supplier_id: supplier.id,
         amount,
         method: body.method || 'cash',
-        note: body.note || 'Payable payment',
+        note: String(body.note || 'Payable payment').trim(),
         branch_id: 'main',
         created_by: user.id,
         created_at: now,
       };
+      db.supplierPayments = db.supplierPayments || [];
+      db.supplierPayments.unshift(payment);
       db.cashbook.unshift({
         id: uid('cb'),
         type: 'out',
@@ -965,7 +1091,7 @@ export async function localRequest(method, url, body, config = {}) {
         amount,
         method: payment.method,
         ref_id: payment.id,
-        note: `${supplier.name} payable`,
+        note: `${supplier.name} — ${payment.note}`,
         branch_id: 'main',
         created_by: user.id,
         created_at: now,

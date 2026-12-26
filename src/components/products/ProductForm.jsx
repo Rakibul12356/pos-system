@@ -11,8 +11,10 @@ import {
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Button } from '@/components/ui/Button';
+import { PurchasePaymentBox } from '@/components/products/PurchasePaymentBox';
+import { computePurchaseSplit } from '@/components/products/purchasePaymentUtils';
 import { t } from '@/config/strings';
-import { fromPaisa } from '@/lib/utils';
+import { fromPaisa, toPaisa } from '@/lib/utils';
 
 const UNITS = ['pc', 'kg', 'g', 'L', 'ml', 'pack', 'box', 'bottle', 'dozen', 'bag', 'cup', 'tube', 'roll', 'can'];
 
@@ -42,6 +44,9 @@ const PRODUCT_FORM_ID = 'product-form';
 export function ProductForm({ initial, categories, suppliers, onSubmit }) {
   const [barcode, setBarcode] = useState(initial?.barcodes?.[0] || '');
   const [image, setImage] = useState(initial?.image || null);
+  const [payStatus, setPayStatus] = useState('paid');
+  const [paidAmount, setPaidAmount] = useState('');
+  const [payMethod, setPayMethod] = useState('cash');
   const mainCategories = (categories || []).filter((c) => !c.parent_id);
   const {
     register,
@@ -49,6 +54,8 @@ export function ProductForm({ initial, categories, suppliers, onSubmit }) {
     reset,
     watch,
     setValue,
+    setError,
+    clearErrors,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(schema),
@@ -90,18 +97,41 @@ export function ProductForm({ initial, categories, suppliers, onSubmit }) {
   }, [initial, reset]);
 
   const selectedCategoryId = watch('category_id');
+  const watchedStock = watch('stock');
+  const watchedCost = watch('cost_price');
+  const watchedSupplier = watch('supplier_id');
   const subcategories = (categories || []).filter((c) => c.parent_id === selectedCategoryId);
   const categoryField = register('category_id');
+  const supplierField = register('supplier_id');
 
   const submit = (values) => {
+    const costPaisa = Math.round(values.cost_price * 100);
+    const stockQty = Number(values.stock) || 0;
+    const purchaseTotal = stockQty * costPaisa;
+
+    let purchase_payment;
+    if (!initial && purchaseTotal > 0) {
+      const { due } = computePurchaseSplit(purchaseTotal, payStatus, paidAmount);
+      if (due > 0 && !values.supplier_id) {
+        setError('supplier_id', { message: 'Supplier is required for due purchases' });
+        return;
+      }
+      purchase_payment = {
+        status: payStatus,
+        paid_amount: payStatus === 'partial' ? toPaisa(paidAmount) : undefined,
+        method: payMethod,
+      };
+    }
+
     onSubmit({
       ...values,
       subcategory_id: values.subcategory_id || null,
-      cost_price: Math.round(values.cost_price * 100),
+      cost_price: costPaisa,
       sale_price: Math.round(values.sale_price * 100),
       barcodes: barcode.trim() ? [barcode.trim()] : [],
       image,
       supplier_id: values.supplier_id || null,
+      ...(purchase_payment ? { purchase_payment } : {}),
     });
   };
 
@@ -180,7 +210,17 @@ export function ProductForm({ initial, categories, suppliers, onSubmit }) {
           error={errors.sale_price?.message}
           {...register('sale_price')}
         />
-        <Select label={t.inventory.supplier} {...register('supplier_id')}>
+        <Select
+          label={t.inventory.supplier}
+          error={errors.supplier_id?.message}
+          name={supplierField.name}
+          ref={supplierField.ref}
+          onBlur={supplierField.onBlur}
+          onChange={(e) => {
+            supplierField.onChange(e);
+            clearErrors('supplier_id');
+          }}
+        >
           <option value="">—</option>
           {(suppliers || []).map((s) => (
             <option key={s.id} value={s.id}>
@@ -212,6 +252,21 @@ export function ProductForm({ initial, categories, suppliers, onSubmit }) {
           />
         </div>
       </div>
+
+      {!initial ? (
+        <PurchasePaymentBox
+          qty={watchedStock}
+          unitPrice={watchedCost}
+          supplierId={watchedSupplier}
+          suppliers={suppliers}
+          status={payStatus}
+          onStatusChange={setPayStatus}
+          paidAmount={paidAmount}
+          onPaidAmountChange={setPaidAmount}
+          method={payMethod}
+          onMethodChange={setPayMethod}
+        />
+      ) : null}
 
       <div>
         <p className="label">{t.products.image}</p>

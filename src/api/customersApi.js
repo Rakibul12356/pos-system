@@ -30,6 +30,12 @@ export async function fetchSuppliers(params) {
   return data;
 }
 
+/** Get supplier profile & purchase history. */
+export async function fetchSupplier(id) {
+  const { data } = await api.get(`/suppliers/${id}`);
+  return data;
+}
+
 /** Create supplier. */
 export async function createSupplier(payload) {
   const { data } = await api.post('/suppliers', payload);

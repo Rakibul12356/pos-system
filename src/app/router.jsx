@@ -17,6 +17,7 @@ const InventoryPage = lazy(() => import('@/pages/inventory/InventoryPage'));
 const CustomersPage = lazy(() => import('@/pages/customers/CustomersPage'));
 const CustomerDetailPage = lazy(() => import('@/pages/customers/CustomerDetailPage'));
 const SuppliersPage = lazy(() => import('@/pages/customers/SuppliersPage'));
+const SupplierDetailPage = lazy(() => import('@/pages/customers/SupplierDetailPage'));
 const SalesPage = lazy(() => import('@/pages/sales/SalesPage'));
 const AccountingPage = lazy(() => import('@/pages/accounting/AccountingPage'));
 const ReportsPage = lazy(() => import('@/pages/reports/ReportsPage'));
@@ -105,6 +106,14 @@ export const router = createBrowserRouter(
               element={
                 <L>
                   <SuppliersPage />
+                </L>
+              }
+            />
+            <Route
+              path="suppliers/:id"
+              element={
+                <L>
+                  <SupplierDetailPage />
                 </L>
               }
             />

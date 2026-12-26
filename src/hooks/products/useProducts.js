@@ -48,6 +48,10 @@ export function useCreateProduct() {
     onSuccess: () => {
       toast.success(t.common.success);
       qc.invalidateQueries({ queryKey: productKeys.all });
+      qc.invalidateQueries({ queryKey: ['suppliers'] });
+      qc.invalidateQueries({ queryKey: ['cashbook'] });
+      qc.invalidateQueries({ queryKey: ['dashboard'] });
+      qc.invalidateQueries({ queryKey: ['inventory'] });
     },
     onError: (err) => toast.error(err.response?.data?.message || t.common.error),
   });

@@ -6,6 +6,7 @@ import {
   Copy,
   Download,
   Package,
+  PackagePlus,
   Pencil,
   Plus,
   Search,
@@ -15,19 +16,24 @@ import { PageHeader } from '@/components/common/PageHeader';
 import { DataTable } from '@/components/common/DataTable';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
+import { Select } from '@/components/ui/Select';
 import { StockStatCard } from '@/components/inventory/StockStatCard';
 import { ProductForm, ProductFormActions } from '@/components/products/ProductForm';
+import { PurchasePaymentBox } from '@/components/products/PurchasePaymentBox';
+import { computePurchaseSplit } from '@/components/products/purchasePaymentUtils';
 import {
   useCategories,
   useCreateProduct,
   useProducts,
   useUpdateProduct,
 } from '@/hooks/products/useProducts';
+import { useCreatePurchase } from '@/hooks/inventory/useInventory';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useQuery } from '@tanstack/react-query';
 import api from '@/lib/axios';
-import { cn, formatTaka } from '@/lib/utils';
+import { cn, formatTaka, fromPaisa, toPaisa } from '@/lib/utils';
 import { t } from '@/config/strings';
 import { toast } from 'react-toastify';
 
@@ -63,6 +69,16 @@ export default function InventoryPage() {
   const [sortDir, setSortDir] = useState('asc');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editing, setEditing] = useState(null);
+  const [restockProduct, setRestockProduct] = useState(null);
+  const [restockForm, setRestockForm] = useState({
+    supplier_id: '',
+    qty: '1',
+    cost: '',
+    status: 'paid',
+    paidAmount: '',
+    method: 'cash',
+    note: '',
+  });
   const pageSize = 10;
   const debounced = useDebouncedValue(q);
 
@@ -80,6 +96,7 @@ export default function InventoryPage() {
   const categoriesQ = useCategories();
   const createMut = useCreateProduct();
   const updateMut = useUpdateProduct();
+  const createPurchase = useCreatePurchase();
   const suppliersQ = useQuery({
     queryKey: ['suppliers'],
     queryFn: async () => (await api.get('/suppliers')).data,
@@ -238,6 +255,26 @@ export default function InventoryPage() {
         enableSorting: false,
         cell: ({ row }) => (
           <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              className="h-8 gap-1 px-2 text-brand-700"
+              onClick={() => {
+                const prod = row.original;
+                setRestockProduct(prod);
+                setRestockForm({
+                  supplier_id: prod.supplier_id || '',
+                  qty: '1',
+                  cost: String(fromPaisa(prod.cost_price)),
+                  status: 'paid',
+                  paidAmount: '',
+                  method: 'cash',
+                  note: '',
+                });
+              }}
+            >
+              <PackagePlus className="h-3.5 w-3.5" />
+              Restock
+            </Button>
             <Button
               variant="ghost"
               className="h-8 gap-1 px-2 text-emerald-700"
@@ -431,6 +468,126 @@ export default function InventoryPage() {
             }
           }}
         />
+      </Modal>
+
+      <Modal
+        open={Boolean(restockProduct)}
+        onClose={() => setRestockProduct(null)}
+        title={`Restock: ${restockProduct?.name || ''}`}
+        subtitle={
+          restockProduct
+            ? `Current stock: ${restockProduct.stock} ${restockProduct.unit}`
+            : undefined
+        }
+        wide
+      >
+        {restockProduct ? (
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const qtyNum = Number(restockForm.qty) || 0;
+              const costPaisa = toPaisa(restockForm.cost);
+              const totalPaisa = qtyNum * costPaisa;
+              if (qtyNum <= 0 || costPaisa <= 0) {
+                toast.error(t.common.required);
+                return;
+              }
+              const { paid, due } = computePurchaseSplit(
+                totalPaisa,
+                restockForm.status,
+                restockForm.paidAmount,
+              );
+              if (due > 0 && !restockForm.supplier_id) {
+                toast.error('Please select a supplier for due purchases');
+                return;
+              }
+              createPurchase.mutate(
+                {
+                  supplier_id: restockForm.supplier_id || null,
+                  items: [
+                    {
+                      product_id: restockProduct.id,
+                      name: restockProduct.name,
+                      qty: qtyNum,
+                      cost_price: costPaisa,
+                    },
+                  ],
+                  paid,
+                  status: restockForm.status,
+                  method: restockForm.method,
+                  note: restockForm.note,
+                },
+                { onSuccess: () => setRestockProduct(null) },
+              );
+            }}
+          >
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Select
+                label={t.inventory.supplier}
+                value={restockForm.supplier_id}
+                onChange={(e) =>
+                  setRestockForm((s) => ({ ...s, supplier_id: e.target.value }))
+                }
+              >
+                <option value="">—</option>
+                {(suppliersQ.data || []).map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </Select>
+              <Input
+                label={`${t.common.qty} (${restockProduct.unit}) *`}
+                type="number"
+                min="1"
+                value={restockForm.qty}
+                onChange={(e) => setRestockForm((s) => ({ ...s, qty: e.target.value }))}
+                required
+              />
+              <Input
+                label={`${t.products.purchasePrice} (৳) *`}
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={restockForm.cost}
+                onChange={(e) => setRestockForm((s) => ({ ...s, cost: e.target.value }))}
+                required
+              />
+            </div>
+
+            <PurchasePaymentBox
+              qty={restockForm.qty}
+              unitPrice={restockForm.cost}
+              supplierId={restockForm.supplier_id}
+              suppliers={suppliersQ.data}
+              status={restockForm.status}
+              onStatusChange={(status) => setRestockForm((s) => ({ ...s, status }))}
+              paidAmount={restockForm.paidAmount}
+              onPaidAmountChange={(paidAmount) =>
+                setRestockForm((s) => ({ ...s, paidAmount }))
+              }
+              method={restockForm.method}
+              onMethodChange={(method) => setRestockForm((s) => ({ ...s, method }))}
+              note={restockForm.note}
+              onNoteChange={(note) => setRestockForm((s) => ({ ...s, note }))}
+            />
+
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setRestockProduct(null)}
+              >
+                {t.common.cancel}
+              </Button>
+              <Button type="submit" disabled={createPurchase.isPending}>
+                <PackagePlus className="h-4 w-4" />
+                Save Purchase
+              </Button>
+            </div>
+          </form>
+        ) : null}
       </Modal>
     </div>
   );
