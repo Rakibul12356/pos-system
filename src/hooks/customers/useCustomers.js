@@ -58,8 +58,10 @@ export function useReceivePayment() {
       toast.success(t.common.success);
       qc.invalidateQueries({ queryKey: customerKeys.all });
       qc.invalidateQueries({ queryKey: customerKeys.detail(vars.id) });
+      qc.invalidateQueries({ queryKey: ['cashbook'] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });
     },
+    onError: (err) => toast.error(err.response?.data?.message || t.common.error),
   });
 }
 
