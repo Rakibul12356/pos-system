@@ -347,11 +347,10 @@ export default function DashboardPage() {
       {/* KPI strip */}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         <StatCard
-          label={t.dashboard.todaySales}
-          value={fmt(data.today_sales)}
-          icon={TrendingUp}
+          label={t.dashboard.monthSales}
+          value={fmt(data.month_sales)}
+          icon={CalendarDays}
           tone="emerald"
-          trend={salesTrend}
         />
         <StatCard
           label={t.dashboard.todayProfit}
@@ -397,7 +396,13 @@ export default function DashboardPage() {
           { label: t.dashboard.products, value: data.products_count, icon: Boxes },
           { label: t.dashboard.customers, value: data.customers_count, icon: Users },
           { label: t.dashboard.invoices, value: data.invoices_count, icon: Receipt },
-          { label: t.dashboard.monthSales, value: fmt(data.month_sales), icon: CalendarDays, money: true },
+          {
+            label: t.dashboard.todaySales,
+            value: fmt(data.today_sales),
+            icon: TrendingUp,
+            money: true,
+            trend: salesTrend,
+          },
         ].map((item) => (
           <div
             key={item.label}
@@ -406,11 +411,24 @@ export default function DashboardPage() {
             <div className="rounded-xl bg-slate-100 p-2 text-slate-600">
               <item.icon className="h-4 w-4" />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="text-xs font-medium text-slate-500">{item.label}</p>
-              <p className="truncate text-base font-bold text-slate-900">
-                {item.money ? item.value : num(item.value)}
-              </p>
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="truncate text-base font-bold text-slate-900">
+                  {item.money ? item.value : num(item.value)}
+                </p>
+                {typeof item.trend === 'number' ? (
+                  <span
+                    className={cn(
+                      'shrink-0 text-[11px] font-semibold',
+                      item.trend >= 0 ? 'text-emerald-600' : 'text-rose-600',
+                    )}
+                  >
+                    {item.trend >= 0 ? '+' : '-'}
+                    {Math.abs(item.trend)}%
+                  </span>
+                ) : null}
+              </div>
             </div>
           </div>
         ))}
