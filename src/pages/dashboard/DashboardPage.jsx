@@ -671,13 +671,22 @@ export default function DashboardPage() {
       >
         <div className="h-72">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart
-              data={pnlChartData}
-              barSize={pnlChartData.length <= 7 ? 26 : pnlChartData.length <= 15 ? 14 : 7}
-              barGap={pnlChartData.length <= 7 ? 4 : pnlChartData.length <= 15 ? 3 : 2}
-              barCategoryGap="18%"
-            >
-              <CartesianGrid vertical={false} stroke="#f1f5f9" />
+            <AreaChart data={pnlChartData}>
+              <defs>
+                <linearGradient id="pnlSalesFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#22c55e" stopOpacity={0.25} />
+                  <stop offset="100%" stopColor="#22c55e" stopOpacity={0.01} />
+                </linearGradient>
+                <linearGradient id="pnlProfitFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#3b82f6" stopOpacity={0.22} />
+                  <stop offset="100%" stopColor="#3b82f6" stopOpacity={0.01} />
+                </linearGradient>
+                <linearGradient id="pnlExpenseFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#f43f5e" stopOpacity={0.22} />
+                  <stop offset="100%" stopColor="#f43f5e" stopOpacity={0.01} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
               <XAxis
                 dataKey="label"
                 tick={{ fontSize: 12, fill: '#94a3b8' }}
@@ -691,29 +700,35 @@ export default function DashboardPage() {
                 width={56}
                 tickFormatter={(v) => `৳${num(v)}`}
               />
-              <Tooltip
-                cursor={{ fill: 'rgba(148, 163, 184, 0.08)' }}
-                content={<ProfitExpenseTooltip fmt={fmt} />}
-              />
-              <Bar
+              <Tooltip content={<ProfitExpenseTooltip fmt={fmt} />} />
+              <Area
+                type="monotone"
                 dataKey="salesDisplay"
                 name="Sales"
-                fill="#22c55e"
-                radius={[4, 4, 0, 0]}
+                stroke="#22c55e"
+                strokeWidth={2.5}
+                fill="url(#pnlSalesFill)"
+                activeDot={{ r: 5 }}
               />
-              <Bar
+              <Area
+                type="monotone"
                 dataKey="profitDisplay"
                 name="Profit"
-                fill="#3b82f6"
-                radius={[4, 4, 0, 0]}
+                stroke="#3b82f6"
+                strokeWidth={2.5}
+                fill="url(#pnlProfitFill)"
+                activeDot={{ r: 5 }}
               />
-              <Bar
+              <Area
+                type="monotone"
                 dataKey="expenseDisplay"
                 name="Expense"
-                fill="#f43f5e"
-                radius={[4, 4, 0, 0]}
+                stroke="#f43f5e"
+                strokeWidth={2.5}
+                fill="url(#pnlExpenseFill)"
+                activeDot={{ r: 5 }}
               />
-            </BarChart>
+            </AreaChart>
           </ResponsiveContainer>
         </div>
       </Panel>
