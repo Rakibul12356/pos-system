@@ -64,6 +64,8 @@ export function useUpdateProduct() {
     onSuccess: () => {
       toast.success(t.common.success);
       qc.invalidateQueries({ queryKey: productKeys.all });
+      qc.invalidateQueries({ queryKey: ['dashboard'] });
+      qc.invalidateQueries({ queryKey: ['reports'] });
     },
     onError: (err) => toast.error(err.response?.data?.message || t.common.error),
   });

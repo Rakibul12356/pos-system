@@ -123,8 +123,9 @@ export function ProductForm({ initial, categories, suppliers, onSubmit }) {
       };
     }
 
+    const { stock: _ignoredStock, ...restValues } = values;
     onSubmit({
-      ...values,
+      ...(initial ? restValues : values),
       subcategory_id: values.subcategory_id || null,
       cost_price: costPaisa,
       sale_price: Math.round(values.sale_price * 100),
@@ -237,12 +238,17 @@ export function ProductForm({ initial, categories, suppliers, onSubmit }) {
               {...register('stock')}
             />
           ) : (
-            <Input
-              label={t.common.stock}
-              type="number"
-              error={errors.stock?.message}
-              {...register('stock')}
-            />
+            <div>
+              <Input
+                label={t.common.stock}
+                type="number"
+                disabled
+                {...register('stock')}
+              />
+              <p className="mt-1 text-[11px] text-slate-400">
+                Use Restock in Inventory to adjust stock
+              </p>
+            </div>
           )}
           <Input
             label={t.products.minStock}

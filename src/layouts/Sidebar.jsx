@@ -1,4 +1,5 @@
 import { NavLink } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { PanelLeftClose, ShoppingCart, LogOut, Store } from 'lucide-react';
 import { NAV_ITEMS } from '@/config/nav';
 import { tKey, t } from '@/config/strings';
@@ -6,6 +7,7 @@ import { hasPermission } from '@/config/permissions';
 import { useAuthStore } from '@/store/authStore';
 import { useLogout } from '@/hooks/auth/useAuth';
 import { useUiStore } from '@/hooks/useUiStore';
+import api from '@/lib/axios';
 import { cn } from '@/lib/utils';
 import { env } from '@/config/env';
 
@@ -14,6 +16,11 @@ export function Sidebar({ onNavigate, forceExpanded = false }) {
   const collapsed = useUiStore((s) => s.sidebarCollapsed);
   const toggleSidebar = useUiStore((s) => s.toggleSidebar);
   const logout = useLogout();
+  const settingsQ = useQuery({
+    queryKey: ['settings'],
+    queryFn: async () => (await api.get('/settings')).data,
+  });
+  const shopName = settingsQ.data?.shop_name || 'Dokaan Mart';
   const isCollapsed = forceExpanded ? false : collapsed;
   const items = NAV_ITEMS.filter((item) => hasPermission(user?.role, item.permission));
 
@@ -88,7 +95,7 @@ export function Sidebar({ onNavigate, forceExpanded = false }) {
                 <Store className="h-4 w-4" />
               </div>
               <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-white">Dokaan Mart</p>
+                <p className="truncate text-sm font-semibold text-white">{shopName}</p>
                 <p className="flex items-center gap-1.5 text-xs text-white/90">
                   <span className="h-2 w-2 rounded-full bg-white" />
                   Online

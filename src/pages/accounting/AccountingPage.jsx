@@ -125,6 +125,7 @@ export default function AccountingPage() {
     qc.invalidateQueries({ queryKey: ['expenses'] });
     qc.invalidateQueries({ queryKey: ['cashbook'] });
     qc.invalidateQueries({ queryKey: dashboardKeys.all });
+    qc.invalidateQueries({ queryKey: ['reports'] });
   };
 
   const createExpense = useMutation({
@@ -160,7 +161,7 @@ export default function AccountingPage() {
     const list = allExpensesQ.data || [];
     const today = todayDhaka();
     const monthPrefix = today.slice(0, 7);
-    const dateOf = (e) => e.expense_date || (e.created_at || '').slice(0, 10);
+    const dateOf = (e) => e.expense_date || formatDhaka(e.created_at, 'yyyy-MM-dd');
 
     const todayTotal = list
       .filter((e) => dateOf(e) === today)
@@ -204,7 +205,7 @@ export default function AccountingPage() {
         categoryChoice: isPreset ? item.category : '__custom__',
         customCategory: isPreset ? '' : item.category,
         amount: String(fromPaisa(item.amount)),
-        expense_date: item.expense_date || (item.created_at || '').slice(0, 10),
+        expense_date: item.expense_date || formatDhaka(item.created_at, 'yyyy-MM-dd'),
         method: item.method || 'cash',
         reference: item.reference || '',
         note: item.note || '',
@@ -250,7 +251,7 @@ export default function AccountingPage() {
     downloadCsv('expenses.csv', [
       ['Date', 'Category', 'Method', 'Amount (BDT)', 'Reference', 'Note', 'Added by'],
       ...rows.map((r) => [
-        r.expense_date || (r.created_at || '').slice(0, 10),
+        r.expense_date || formatDhaka(r.created_at, 'yyyy-MM-dd'),
         r.category,
         r.method || 'cash',
         fromPaisa(r.amount),

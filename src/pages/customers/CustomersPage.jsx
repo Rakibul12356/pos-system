@@ -20,6 +20,8 @@ import { t } from '@/config/strings';
 
 export default function CustomersPage() {
   const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
   const [open, setOpen] = useState(false);
   const [receiveOpen, setReceiveOpen] = useState(null);
   const [form, setForm] = useState({ name: '', mobile: '', address: '' });
@@ -27,6 +29,14 @@ export default function CustomersPage() {
   const customersQ = useCustomers(debounced);
   const createMut = useCreateCustomer();
   const receiveMut = useReceivePayment();
+
+  const allCustomers = useMemo(() => customersQ.data || [], [customersQ.data]);
+  const totalPages = Math.max(1, Math.ceil(allCustomers.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedCustomers = useMemo(
+    () => allCustomers.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [allCustomers, safePage],
+  );
 
   const stats = useMemo(() => {
     const list = customersQ.data || [];
@@ -133,7 +143,10 @@ export default function CustomersPage() {
             className="input h-10 pl-10"
             placeholder="Search by ID, name or mobile…"
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setPage(1);
+            }}
             aria-label={t.common.search}
           />
         </div>
@@ -141,10 +154,16 @@ export default function CustomersPage() {
 
       <DataTable
         columns={columns}
-        data={customersQ.data || []}
+        data={pagedCustomers}
         isLoading={customersQ.isLoading}
         isError={customersQ.isError}
         onRetry={customersQ.refetch}
+        pagination={{
+          page: safePage,
+          pageSize,
+          total: allCustomers.length,
+          onPageChange: setPage,
+        }}
       />
 
       <Modal open={open} onClose={() => setOpen(false)} title={t.customers.add}>

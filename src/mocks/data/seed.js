@@ -350,8 +350,35 @@ export function createSeedDb() {
     addDummyExpense('Transport', 90000 + (mAgo % 4) * 20000, 'Goods transport', monthsAgoDate(mAgo, 19, 14), 'cash', 'usr_cashier', `EXP-M${mAgo}4`);
   }
 
+  // Opening due purchase records for seeded suppliers so Total Purchased matches Total Due
+  suppliers.forEach((sup) => {
+    if ((sup.payable_balance || 0) > 0) {
+      purchases.push({
+        id: uid('pur'),
+        supplier_id: sup.id,
+        items: [
+          {
+            product_id: products[0].id,
+            name: 'Opening Stock Purchase',
+            qty: 1,
+            cost_price: sup.payable_balance,
+          },
+        ],
+        total: sup.payable_balance,
+        paid: 0,
+        due: sup.payable_balance,
+        status: 'due',
+        method: 'cash',
+        note: 'Opening supplier balance',
+        branch_id: BRANCH,
+        created_by: 'usr_admin',
+        created_at: sup.created_at,
+      });
+    }
+  });
+
   return {
-    seedVersion: 3,
+    seedVersion: 4,
     users,
     categories,
     products,

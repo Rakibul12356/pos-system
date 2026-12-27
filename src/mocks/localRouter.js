@@ -29,13 +29,24 @@ function match(path, pattern) {
   return params;
 }
 
-function saleDate(sale) {
+function dhakaDateStr(iso) {
+  const str = String(iso || '');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
   return new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Dhaka',
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-  }).format(new Date(sale.created_at));
+  }).format(new Date(str));
+}
+
+function dhakaTimestampForDay(dayStr, fallbackIso) {
+  if (!dayStr || dayStr === todayDhaka()) return fallbackIso || new Date().toISOString();
+  return new Date(`${dayStr}T12:00:00+06:00`).toISOString();
+}
+
+function saleDate(sale) {
+  return dhakaDateStr(sale.created_at);
 }
 
 function expDate(expense) {
@@ -51,10 +62,91 @@ function findBarcodeConflict(barcodes, excludeId) {
 }
 
 function inRange(iso, from, to) {
-  const d = iso.slice(0, 10);
+  const d = dhakaDateStr(iso);
   if (from && d < from) return false;
   if (to && d > to) return false;
   return true;
+}
+
+function effectiveSale(sale) {
+  if (!sale || sale.status === 'void') {
+    return {
+      total: 0,
+      netRevenue: 0,
+      vat: 0,
+      cost: 0,
+      profit: 0,
+      active: false,
+      returnedQtyByProduct: {},
+    };
+  }
+  const rawCost = (sale.items || []).reduce((c, i) => c + (i.cost_price || 0) * (i.qty || 0), 0);
+  const saleReturns = (db.returns || []).filter((r) => r.sale_id === sale.id);
+  const returnedQtyByProduct = {};
+  saleReturns.forEach((ret) => {
+    (ret.items || []).forEach((ri) => {
+      returnedQtyByProduct[ri.product_id] =
+        (returnedQtyByProduct[ri.product_id] || 0) + (Number(ri.qty) || 0);
+    });
+  });
+
+  if (sale.returned_amount != null) {
+    const total = Math.max(0, (sale.total || 0) - (sale.returned_amount || 0));
+    const netRevenue = Math.max(
+      0,
+      (sale.subtotal || 0) -
+        (sale.discount || 0) -
+        ((sale.returned_subtotal || 0) - (sale.returned_discount || 0)),
+    );
+    const vat = Math.max(0, (sale.vat || 0) - (sale.returned_vat || 0));
+    const cost = Math.max(0, rawCost - (sale.returned_cost || 0));
+    return {
+      total,
+      netRevenue,
+      vat,
+      cost,
+      profit: netRevenue - cost,
+      active: total > 0,
+      returnedQtyByProduct,
+    };
+  }
+
+  if (sale.status === 'returned') {
+    const returnedCost = (sale.items || []).reduce(
+      (c, i) =>
+        c + (i.cost_price || 0) * Math.min(i.qty || 0, returnedQtyByProduct[i.product_id] || 0),
+      0,
+    );
+    const returnedAmt = saleReturns.reduce((s, r) => s + (r.refund || 0), 0);
+    const ratio = sale.total > 0 ? Math.min(1, returnedAmt / sale.total) : 1;
+    const total = Math.max(0, (sale.total || 0) - returnedAmt);
+    const netRevenue = Math.max(
+      0,
+      Math.round(((sale.subtotal || 0) - (sale.discount || 0)) * (1 - ratio)),
+    );
+    const vat = Math.max(0, Math.round((sale.vat || 0) * (1 - ratio)));
+    const cost = Math.max(0, rawCost - returnedCost);
+    return {
+      total,
+      netRevenue,
+      vat,
+      cost,
+      profit: netRevenue - cost,
+      active: total > 0,
+      returnedQtyByProduct,
+    };
+  }
+
+  const netRevenue = Math.max(0, (sale.subtotal || 0) - (sale.discount || 0));
+  return {
+    total: sale.total || 0,
+    netRevenue,
+    vat: sale.vat || 0,
+    cost: rawCost,
+    profit: netRevenue - rawCost,
+    active: true,
+    returnedQtyByProduct,
+  };
 }
 
 /**
@@ -115,16 +207,12 @@ export async function localRequest(method, url, body, config = {}) {
     yesterdayDate.setDate(yesterdayDate.getDate() - 1);
     const yesterday = dhakaKey(yesterdayDate);
 
-    const activeSales = db.sales.filter((s) => s.status !== 'void');
+    const activeSales = db.sales.filter((s) => effectiveSale(s).active);
     const todaySales = activeSales.filter((s) => saleDate(s) === today);
     const yesterdaySales = activeSales.filter((s) => saleDate(s) === yesterday);
 
-    const sumTotal = (list) => list.reduce((s, x) => s + x.total, 0);
-    const sumProfit = (list) =>
-      list.reduce((sum, sale) => {
-        const cost = sale.items.reduce((c, i) => c + i.cost_price * i.qty, 0);
-        return sum + (sale.subtotal - sale.discount - cost);
-      }, 0);
+    const sumTotal = (list) => list.reduce((s, x) => s + effectiveSale(x).total, 0);
+    const sumProfit = (list) => list.reduce((sum, sale) => sum + effectiveSale(sale).profit, 0);
 
     const today_sales = sumTotal(todaySales);
     const today_profit = sumProfit(todaySales);
@@ -175,10 +263,7 @@ export async function localRequest(method, url, body, config = {}) {
       }));
 
     const sumCost = (list) =>
-      list.reduce(
-        (sum, sale) => sum + sale.items.reduce((c, i) => c + i.cost_price * i.qty, 0),
-        0,
-      );
+      list.reduce((sum, sale) => sum + effectiveSale(sale).cost, 0);
 
     const buildSeries = (rangeVal) => {
       const rows = [];
@@ -240,29 +325,44 @@ export async function localRequest(method, url, body, config = {}) {
 
     const tally = {};
     activeSales.forEach((sale) => {
+      const eff = effectiveSale(sale);
       sale.items.forEach((item) => {
+        const netQty = Math.max(0, item.qty - (eff.returnedQtyByProduct[item.product_id] || 0));
+        if (netQty <= 0) return;
+        const unitEff = item.qty > 0 ? item.line_total / item.qty : item.unit_price;
         tally[item.product_id] = tally[item.product_id] || {
           product_id: item.product_id,
           name: item.name,
           qty: 0,
           revenue: 0,
         };
-        tally[item.product_id].qty += item.qty;
-        tally[item.product_id].revenue += item.line_total;
+        tally[item.product_id].qty += netQty;
+        tally[item.product_id].revenue += Math.round(unitEff * netQty);
       });
     });
 
     const payment_mix = {};
     activeSales.forEach((sale) => {
+      const eff = effectiveSale(sale);
+      const dueAmt = sale.due_amount || 0;
+      const netPaidTarget = Math.max(0, eff.total - dueAmt);
+      const rawPaid = (sale.payments || []).reduce(
+        (s, pay) => (pay.method !== 'due' ? s + (pay.amount || 0) : s),
+        0,
+      );
+      const paidScale = rawPaid > 0 ? netPaidTarget / rawPaid : 1;
       (sale.payments || []).forEach((pay) => {
+        if (pay.method === 'due') return;
+        const amt = Math.round((pay.amount || 0) * paidScale);
+        if (amt <= 0) return;
         const method = pay.method || 'cash';
         payment_mix[method] = payment_mix[method] || { method, amount: 0, count: 0 };
-        payment_mix[method].amount += pay.amount || 0;
+        payment_mix[method].amount += amt;
         payment_mix[method].count += 1;
       });
-      if (sale.due_amount > 0) {
+      if (dueAmt > 0) {
         payment_mix.due = payment_mix.due || { method: 'due', amount: 0, count: 0 };
-        payment_mix.due.amount += sale.due_amount;
+        payment_mix.due.amount += dueAmt;
         payment_mix.due.count += 1;
       }
     });
@@ -493,6 +593,7 @@ export async function localRequest(method, url, body, config = {}) {
       db.products[idx] = {
         ...db.products[idx],
         ...body,
+        stock: db.products[idx].stock,
         subcategory_id: body.subcategory_id || null,
         id: p.id,
         updated_at: new Date().toISOString(),
@@ -623,8 +724,8 @@ export async function localRequest(method, url, body, config = {}) {
           (s.customer_name || '').toLowerCase().includes(q),
       );
     }
-    if (params.from) list = list.filter((s) => s.created_at.slice(0, 10) >= params.from);
-    if (params.to) list = list.filter((s) => s.created_at.slice(0, 10) <= params.to);
+    if (params.from) list = list.filter((s) => dhakaDateStr(s.created_at) >= params.from);
+    if (params.to) list = list.filter((s) => dhakaDateStr(s.created_at) <= params.to);
     list.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
     const total = list.length;
     const start = (page - 1) * pageSize;
@@ -645,37 +746,81 @@ export async function localRequest(method, url, body, config = {}) {
       const user = requireUser(headers);
       const sale = db.sales.find((s) => s.id === p.id);
       if (!sale) err('Not found', 404);
+      if (sale.status !== 'completed') err('Only completed sales can be returned', 400);
+
+      const validItems = (body.items || [])
+        .map((ri) => {
+          const orig = sale.items.find((i) => i.product_id === ri.product_id);
+          if (!orig) return null;
+          const qty = Math.min(Math.max(0, Math.floor(Number(ri.qty) || 0)), orig.qty);
+          if (qty <= 0) return null;
+          return { orig, qty };
+        })
+        .filter(Boolean);
+
+      if (!validItems.length) err('Select at least one item to return', 400);
+
       const now = new Date().toISOString();
-      let refund = 0;
-      for (const ri of body.items || []) {
-        const orig = sale.items.find((i) => i.product_id === ri.product_id);
-        if (!orig) continue;
-        const qty = Math.min(ri.qty, orig.qty);
-        refund += Math.round((orig.line_total / orig.qty) * qty);
+      let returnedSubtotal = 0;
+      let returnedCost = 0;
+      for (const { orig, qty } of validItems) {
+        const linePart =
+          orig.qty > 0 ? Math.round((orig.line_total / orig.qty) * qty) : 0;
+        returnedSubtotal += linePart;
+        returnedCost += (orig.cost_price || 0) * qty;
         if (body.restock) {
-          const prod = db.products.find((x) => x.id === ri.product_id);
+          const prod = db.products.find((x) => x.id === orig.product_id);
           if (prod) {
             prod.stock += qty;
             prod.updated_at = now;
           }
           db.stockMovements.unshift({
             id: uid('mov'),
-            product_id: ri.product_id,
+            product_id: orig.product_id,
             type: 'return',
             qty,
             ref_id: sale.id,
-            note: 'Return',
+            note: `Return ${sale.invoice_no}`,
             branch_id: 'main',
             created_by: user.id,
             created_at: now,
           });
         }
       }
+
+      const ratio = sale.subtotal > 0 ? Math.min(1, returnedSubtotal / sale.subtotal) : 0;
+      const isFullReturn = validItems.every(({ orig, qty }) => qty >= orig.qty) &&
+        validItems.length === sale.items.length;
+      const returnedDiscount = isFullReturn
+        ? sale.discount || 0
+        : Math.round((sale.discount || 0) * ratio);
+      const returnedVat = isFullReturn
+        ? sale.vat || 0
+        : Math.round((sale.vat || 0) * ratio);
+      const totalCredit = isFullReturn
+        ? sale.total || 0
+        : Math.max(0, returnedSubtotal - returnedDiscount + returnedVat);
+
+      // Adjust customer due first before issuing cash refund
+      let dueAdjusted = 0;
+      if ((sale.due_amount || 0) > 0 && sale.customer_id) {
+        const cus = db.customers.find((c) => c.id === sale.customer_id);
+        const targetDue = Math.min(totalCredit, sale.due_amount || 0);
+        dueAdjusted = cus ? Math.min(targetDue, cus.due_balance || 0) : targetDue;
+        if (cus && dueAdjusted > 0) {
+          cus.due_balance = Math.max(0, cus.due_balance - dueAdjusted);
+        }
+        sale.due_amount = Math.max(0, (sale.due_amount || 0) - dueAdjusted);
+      }
+
+      const cashRefund = Math.max(0, totalCredit - dueAdjusted);
       const ret = {
         id: uid('ret'),
         sale_id: sale.id,
-        items: body.items,
-        refund,
+        items: validItems.map(({ orig, qty }) => ({ product_id: orig.product_id, qty })),
+        refund: cashRefund,
+        due_adjusted: dueAdjusted,
+        total_credit: totalCredit,
         restock: !!body.restock,
         branch_id: 'main',
         created_by: user.id,
@@ -683,18 +828,26 @@ export async function localRequest(method, url, body, config = {}) {
       };
       db.returns.unshift(ret);
       sale.status = 'returned';
-      db.cashbook.unshift({
-        id: uid('cb'),
-        type: 'out',
-        category: 'return',
-        amount: refund,
-        method: 'cash',
-        ref_id: ret.id,
-        note: `Return ${sale.invoice_no}`,
-        branch_id: 'main',
-        created_by: user.id,
-        created_at: now,
-      });
+      sale.returned_amount = (sale.returned_amount || 0) + totalCredit;
+      sale.returned_subtotal = (sale.returned_subtotal || 0) + returnedSubtotal;
+      sale.returned_discount = (sale.returned_discount || 0) + returnedDiscount;
+      sale.returned_vat = (sale.returned_vat || 0) + returnedVat;
+      sale.returned_cost = (sale.returned_cost || 0) + returnedCost;
+
+      if (cashRefund > 0) {
+        db.cashbook.unshift({
+          id: uid('cb'),
+          type: 'out',
+          category: 'return',
+          amount: cashRefund,
+          method: 'cash',
+          ref_id: ret.id,
+          note: `Return ${sale.invoice_no}`,
+          branch_id: 'main',
+          created_by: user.id,
+          created_at: now,
+        });
+      }
       persist();
       return ok(ret, 201);
     }
@@ -1198,7 +1351,7 @@ export async function localRequest(method, url, body, config = {}) {
       note: expense.note || expense.category,
       branch_id: 'main',
       created_by: user.id,
-      created_at: now,
+      created_at: dhakaTimestampForDay(expense.expense_date, now),
     });
     persist();
     return ok(expense, 201);
@@ -1225,11 +1378,17 @@ export async function localRequest(method, url, body, config = {}) {
       db.expenses[idx] = updated;
       const cbIdx = db.cashbook.findIndex((c) => c.ref_id === p.id && c.category === 'expense');
       if (cbIdx >= 0) {
+        const existingCb = db.cashbook[cbIdx];
+        const nextCreatedAt =
+          updated.expense_date !== dhakaDateStr(existingCb.created_at)
+            ? dhakaTimestampForDay(updated.expense_date, existingCb.created_at)
+            : existingCb.created_at;
         db.cashbook[cbIdx] = {
-          ...db.cashbook[cbIdx],
+          ...existingCb,
           amount: updated.amount,
           method: updated.method,
           note: updated.note || updated.category,
+          created_at: nextCreatedAt,
         };
       }
       persist();
@@ -1248,8 +1407,8 @@ export async function localRequest(method, url, body, config = {}) {
   if (m === 'get' && path === '/cashbook') {
     requireUser(headers);
     let list = [...db.cashbook];
-    if (params.from) list = list.filter((c) => c.created_at.slice(0, 10) >= params.from);
-    if (params.to) list = list.filter((c) => c.created_at.slice(0, 10) <= params.to);
+    if (params.from) list = list.filter((c) => dhakaDateStr(c.created_at) >= params.from);
+    if (params.to) list = list.filter((c) => dhakaDateStr(c.created_at) <= params.to);
     list.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
     const balance = list.reduce((s, e) => s + (e.type === 'in' ? e.amount : -e.amount), 0);
     return ok({ entries: list, balance });
@@ -1261,16 +1420,19 @@ export async function localRequest(method, url, body, config = {}) {
     const type = params.type || 'daily_sales';
     const from = params.from;
     const to = params.to;
-    const sales = db.sales.filter((s) => inRange(s.created_at, from, to));
+    const sales = db.sales.filter(
+      (s) => effectiveSale(s).active && inRange(s.created_at, from, to),
+    );
     if (type === 'daily_sales' || type === 'monthly_sales') {
       const map = {};
       sales.forEach((s) => {
-        const key = type === 'monthly_sales' ? s.created_at.slice(0, 7) : s.created_at.slice(0, 10);
+        const eff = effectiveSale(s);
+        const day = dhakaDateStr(s.created_at);
+        const key = type === 'monthly_sales' ? day.slice(0, 7) : day;
         map[key] = map[key] || { period: key, sales: 0, count: 0, profit: 0 };
-        map[key].sales += s.total;
+        map[key].sales += eff.total;
         map[key].count += 1;
-        const cost = s.items.reduce((c, i) => c + i.cost_price * i.qty, 0);
-        map[key].profit += s.subtotal - s.discount - cost;
+        map[key].profit += eff.profit;
       });
       return ok({
         type,
@@ -1278,22 +1440,23 @@ export async function localRequest(method, url, body, config = {}) {
       });
     }
     if (type === 'profit_loss') {
-      const revenue = sales.reduce((s, x) => s + x.total, 0);
-      const cost = sales.reduce(
-        (s, sale) => s + sale.items.reduce((c, i) => c + i.cost_price * i.qty, 0),
-        0,
-      );
+      const netRevenue = sales.reduce((s, x) => s + effectiveSale(x).netRevenue, 0);
+      const vatCollected = sales.reduce((s, x) => s + effectiveSale(x).vat, 0);
+      const grossSales = sales.reduce((s, x) => s + effectiveSale(x).total, 0);
+      const cost = sales.reduce((s, x) => s + effectiveSale(x).cost, 0);
       const expense = db.expenses
         .filter((e) => inRange(expDate(e), from, to))
         .reduce((s, e) => s + e.amount, 0);
       return ok({
         type,
         rows: [
-          { label: 'Revenue', amount: revenue },
+          { label: 'Net Sales Revenue (excl. VAT)', amount: netRevenue },
+          { label: 'VAT Collected', amount: vatCollected },
+          { label: 'Gross Sales (incl. VAT)', amount: grossSales },
           { label: 'COGS', amount: cost },
-          { label: 'Gross profit', amount: revenue - cost },
+          { label: 'Gross profit', amount: netRevenue - cost },
           { label: 'Expenses', amount: expense },
-          { label: 'Net profit', amount: revenue - cost - expense },
+          { label: 'Net profit', amount: netRevenue - cost - expense },
         ],
       });
     }
@@ -1320,14 +1483,18 @@ export async function localRequest(method, url, body, config = {}) {
     if (type === 'top_products') {
       const tally = {};
       sales.forEach((sale) => {
+        const eff = effectiveSale(sale);
         sale.items.forEach((item) => {
+          const netQty = Math.max(0, item.qty - (eff.returnedQtyByProduct[item.product_id] || 0));
+          if (netQty <= 0) return;
+          const unitEff = item.qty > 0 ? item.line_total / item.qty : item.unit_price;
           tally[item.product_id] = tally[item.product_id] || {
             name: item.name,
             qty: 0,
             revenue: 0,
           };
-          tally[item.product_id].qty += item.qty;
-          tally[item.product_id].revenue += item.line_total;
+          tally[item.product_id].qty += netQty;
+          tally[item.product_id].revenue += Math.round(unitEff * netQty);
         });
       });
       return ok({ type, rows: Object.values(tally).sort((a, b) => b.qty - a.qty) });
@@ -1335,13 +1502,14 @@ export async function localRequest(method, url, body, config = {}) {
     if (type === 'cashier_wise') {
       const map = {};
       sales.forEach((s) => {
+        const eff = effectiveSale(s);
         map[s.created_by] = map[s.created_by] || {
           cashier: db.users.find((u) => u.id === s.created_by)?.name || s.created_by,
           count: 0,
           total: 0,
         };
         map[s.created_by].count += 1;
-        map[s.created_by].total += s.total;
+        map[s.created_by].total += eff.total;
       });
       return ok({ type, rows: Object.values(map) });
     }

@@ -33,7 +33,7 @@ import { useCreatePurchase } from '@/hooks/inventory/useInventory';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useQuery } from '@tanstack/react-query';
 import api from '@/lib/axios';
-import { cn, formatTaka, fromPaisa, toPaisa } from '@/lib/utils';
+import { cn, downloadCsv, formatTaka, fromPaisa, toPaisa } from '@/lib/utils';
 import { t } from '@/config/strings';
 import { toast } from 'react-toastify';
 
@@ -293,6 +293,49 @@ export default function InventoryPage() {
     [page],
   );
 
+  const exportInventoryCsv = () => {
+    const rows = statsQ.data?.data || [];
+    if (!rows.length) {
+      toast.info(t.common.empty);
+      return;
+    }
+    downloadCsv('inventory-stock.csv', [
+      [
+        'Name',
+        'Barcode',
+        'Category',
+        'Subcategory',
+        'Brand',
+        'Unit',
+        'Purchase Price (BDT)',
+        'Selling Price (BDT)',
+        'Stock',
+        'Min Stock',
+        'Stock Value (BDT)',
+        'Status',
+      ],
+      ...rows.map((p) => [
+        p.name,
+        p.barcodes?.[0] || '',
+        p.category_name || '',
+        p.subcategory_name || '',
+        p.brand || '',
+        p.unit,
+        fromPaisa(p.cost_price),
+        fromPaisa(p.sale_price),
+        p.stock,
+        p.min_stock,
+        fromPaisa(p.stock * p.cost_price),
+        stockLevel(p) === 'out'
+          ? t.inventory.outOfStock
+          : stockLevel(p) === 'low'
+            ? t.inventory.lowStock
+            : t.inventory.inStock,
+      ]),
+    ]);
+    toast.success(t.common.success);
+  };
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -303,7 +346,7 @@ export default function InventoryPage() {
             <Button
               variant="secondary"
               className="border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-              onClick={() => toast.info(t.inventory.exportReport)}
+              onClick={exportInventoryCsv}
             >
               <Download className="h-4 w-4" />
               {t.inventory.exportReport}

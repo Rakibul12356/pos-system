@@ -100,7 +100,7 @@ export default function PosPage() {
           cost_price: 0,
           sale_price: 0,
           barcodes: [code],
-          stock: 0,
+          stock: 1,
           min_stock: 5,
           active: true,
         });
@@ -301,15 +301,21 @@ export default function PosPage() {
             className="space-y-3"
             onSubmit={(e) => {
               e.preventDefault();
+              const stockNum = Math.max(0, Math.floor(Number(quickProduct.stock) || 0));
+              const costPaisa = Math.round(Number(quickProduct.cost_price) * 100);
               createProduct.mutate(
                 {
                   ...quickProduct,
-                  cost_price: Math.round(Number(quickProduct.cost_price) * 100),
+                  stock: stockNum,
+                  cost_price: costPaisa,
                   sale_price: Math.round(Number(quickProduct.sale_price) * 100),
+                  ...(stockNum > 0 && costPaisa > 0
+                    ? { purchase_payment: { status: 'paid', method: 'cash' } }
+                    : {}),
                 },
                 {
                   onSuccess: (p) => {
-                    addProduct(p, 1);
+                    if (p.stock > 0) addWithStockCheck(p);
                     setQuickProduct(null);
                     setUnknownBarcode('');
                   },
@@ -339,7 +345,7 @@ export default function PosPage() {
                   </option>
                 ))}
             </Select>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               <Input
                 label={t.common.cost}
                 type="number"
@@ -353,6 +359,13 @@ export default function PosPage() {
                 step="0.01"
                 value={quickProduct.sale_price}
                 onChange={(e) => setQuickProduct((s) => ({ ...s, sale_price: e.target.value }))}
+              />
+              <Input
+                label={t.common.stock}
+                type="number"
+                min="0"
+                value={quickProduct.stock}
+                onChange={(e) => setQuickProduct((s) => ({ ...s, stock: e.target.value }))}
               />
             </div>
             <div className="flex justify-end gap-2">

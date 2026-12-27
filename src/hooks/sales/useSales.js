@@ -24,7 +24,11 @@ export function useCreateReturn() {
       toast.success(t.common.success);
       qc.invalidateQueries({ queryKey: salesKeys.all });
       qc.invalidateQueries({ queryKey: productKeys.all });
+      qc.invalidateQueries({ queryKey: ['inventory'] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });
+      qc.invalidateQueries({ queryKey: ['customers'] });
+      qc.invalidateQueries({ queryKey: ['cashbook'] });
+      qc.invalidateQueries({ queryKey: ['reports'] });
     },
     onError: (err) => toast.error(err.response?.data?.message || t.common.error),
   });

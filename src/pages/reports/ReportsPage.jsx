@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { useReport } from '@/hooks/reports/useReports';
-import { downloadCsv, formatTaka, todayDhaka } from '@/lib/utils';
+import { downloadCsv, formatDhaka, formatTaka, todayDhaka } from '@/lib/utils';
 import { t } from '@/config/strings';
 
 const TYPES = [
@@ -23,7 +23,7 @@ export default function ReportsPage() {
   const [from, setFrom] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() - 7);
-    return d.toISOString().slice(0, 10);
+    return formatDhaka(d, 'yyyy-MM-dd');
   });
   const [to, setTo] = useState(todayDhaka());
 

@@ -76,6 +76,45 @@ function ensureCustomerCodes(customers = []) {
   };
 }
 
+function ensureSupplierOpeningPurchases(stored) {
+  const suppliers = stored.suppliers || [];
+  const purchases = [...(stored.purchases || [])];
+  const supplierPayments = stored.supplierPayments || [];
+  let changed = false;
+
+  suppliers.forEach((sup) => {
+    if ((sup.payable_balance || 0) <= 0) return;
+    const hasPurchase = purchases.some((p) => p.supplier_id === sup.id);
+    const hasPayment = supplierPayments.some((p) => p.supplier_id === sup.id);
+    if (!hasPurchase && !hasPayment) {
+      purchases.push({
+        id: `pur_open_${sup.id}`,
+        supplier_id: sup.id,
+        items: [
+          {
+            product_id: stored.products?.[0]?.id || 'prd_open',
+            name: 'Opening Stock Purchase',
+            qty: 1,
+            cost_price: sup.payable_balance,
+          },
+        ],
+        total: sup.payable_balance,
+        paid: 0,
+        due: sup.payable_balance,
+        status: 'due',
+        method: 'cash',
+        note: 'Opening supplier balance',
+        branch_id: 'main',
+        created_by: 'usr_admin',
+        created_at: sup.created_at || new Date(Date.now() - 35 * 86400000).toISOString(),
+      });
+      changed = true;
+    }
+  });
+
+  return { purchases, changed };
+}
+
 function hydrate() {
   const stored = readStorage();
   const sessionsRaw = localStorage.getItem(`${KEY}:sessions`);
@@ -161,22 +200,40 @@ function hydrate() {
       const missingMovements = fresh.stockMovements.filter((m) => missingSaleIds.has(m.ref_id));
 
       const { customers: codedCustomers } = ensureCustomerCodes(next.customers);
+      const { purchases: fixedPurchases } = ensureSupplierOpeningPurchases({
+        ...next,
+        purchases: next.purchases || [],
+      });
       const merged = {
         ...next,
-        seedVersion: 3,
+        seedVersion: 4,
         customers: codedCustomers,
         sales: [...(next.sales || []), ...missingSales],
         expenses: [...(next.expenses || []), ...missingExpenses],
         cashbook: [...(next.cashbook || []), ...missingCashbook],
         stockMovements: [...(next.stockMovements || []), ...missingMovements],
+        purchases: fixedPurchases,
         sessions,
       };
       writeStorage(merged);
       return merged;
     }
-    const { customers: codedCustomers, changed } = ensureCustomerCodes(stored.customers);
-    if (changed) {
-      const updated = { ...stored, customers: codedCustomers, sessions };
+
+    const { customers: codedCustomers, changed: codesChanged } = ensureCustomerCodes(
+      stored.customers,
+    );
+    const { purchases: fixedPurchases, changed: purChanged } =
+      (stored.seedVersion || 1) < 4
+        ? ensureSupplierOpeningPurchases(stored)
+        : { purchases: stored.purchases, changed: false };
+    if (codesChanged || purChanged || (stored.seedVersion || 1) < 4) {
+      const updated = {
+        ...stored,
+        seedVersion: 4,
+        customers: codedCustomers,
+        purchases: fixedPurchases,
+        sessions,
+      };
       writeStorage(updated);
       return updated;
     }

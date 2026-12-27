@@ -16,6 +16,8 @@ import { t } from '@/config/strings';
 
 export default function SuppliersPage() {
   const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
   const [open, setOpen] = useState(false);
   const [payOpen, setPayOpen] = useState(null);
   const [form, setForm] = useState({ name: '', mobile: '', address: '' });
@@ -23,6 +25,14 @@ export default function SuppliersPage() {
   const suppliersQ = useSuppliers(debounced);
   const createMut = useCreateSupplier();
   const payMut = usePaySupplier();
+
+  const allSuppliers = useMemo(() => suppliersQ.data || [], [suppliersQ.data]);
+  const totalPages = Math.max(1, Math.ceil(allSuppliers.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedSuppliers = useMemo(
+    () => allSuppliers.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [allSuppliers, safePage],
+  );
 
   const stats = useMemo(() => {
     const list = suppliersQ.data || [];
@@ -37,7 +47,9 @@ export default function SuppliersPage() {
     {
       id: 'index',
       header: '#',
-      cell: ({ row }) => <span className="text-slate-400">{row.index + 1}</span>,
+      cell: ({ row }) => (
+        <span className="text-slate-400">{(safePage - 1) * pageSize + row.index + 1}</span>
+      ),
     },
     {
       accessorKey: 'name',
@@ -139,7 +151,10 @@ export default function SuppliersPage() {
             className="input h-10 pl-10"
             placeholder="Search supplier by name or mobile…"
             value={q}
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setPage(1);
+            }}
             aria-label={t.common.search}
           />
         </div>
@@ -147,10 +162,16 @@ export default function SuppliersPage() {
 
       <DataTable
         columns={columns}
-        data={suppliersQ.data || []}
+        data={pagedSuppliers}
         isLoading={suppliersQ.isLoading}
         isError={suppliersQ.isError}
         onRetry={suppliersQ.refetch}
+        pagination={{
+          page: safePage,
+          pageSize,
+          total: allSuppliers.length,
+          onPageChange: setPage,
+        }}
       />
 
       <Modal open={open} onClose={() => setOpen(false)} title={t.suppliers.add}>

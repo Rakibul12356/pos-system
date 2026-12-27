@@ -174,18 +174,26 @@ export default function SalesPage() {
       <Modal open={!!returning} onClose={() => setReturning(null)} title={t.sales.returns} wide>
         {returning ? (
           <div className="space-y-3">
+            {(returning.due_amount || 0) > 0 ? (
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                This invoice has {formatTaka(returning.due_amount)} due. Returning items will reduce the customer&apos;s due balance first before issuing any cash refund.
+              </div>
+            ) : null}
             {returning.items.map((item) => (
               <div key={item.product_id} className="flex items-center justify-between gap-3 text-sm">
-                <span className="flex-1 font-medium">{item.name}</span>
+                <span className="flex-1 font-medium">
+                  {item.name} <span className="text-xs text-slate-400">(max {item.qty})</span>
+                </span>
                 <Input
                   type="number"
                   min="0"
                   max={item.qty}
                   className="w-24"
                   value={returnQty[item.product_id] ?? 0}
-                  onChange={(e) =>
-                    setReturnQty((s) => ({ ...s, [item.product_id]: Number(e.target.value) }))
-                  }
+                  onChange={(e) => {
+                    const val = Math.min(item.qty, Math.max(0, Math.floor(Number(e.target.value) || 0)));
+                    setReturnQty((s) => ({ ...s, [item.product_id]: val }));
+                  }}
                 />
               </div>
             ))}
@@ -213,7 +221,10 @@ export default function SalesPage() {
                   { onSuccess: () => setReturning(null) },
                 )
               }
-              disabled={returnMut.isPending}
+              disabled={
+                returnMut.isPending ||
+                Object.values(returnQty).reduce((s, q) => s + (Number(q) || 0), 0) <= 0
+              }
             >
               {t.common.confirm}
             </Button>
