@@ -72,9 +72,11 @@ export function PaymentModal({
     let due_amount = 0;
 
     if (splitMode) {
+      const amtA = Math.min(total, Math.max(0, toPaisa(splitA.amount)));
+      const amtB = Math.min(Math.max(0, total - amtA), Math.max(0, toPaisa(splitB.amount)));
       payments = [
-        { method: splitA.method, amount: toPaisa(splitA.amount) },
-        { method: splitB.method, amount: toPaisa(splitB.amount) },
+        { method: splitA.method, amount: amtA },
+        { method: splitB.method, amount: amtB },
       ];
       paid_amount = payments.filter((p) => p.method !== 'due').reduce((s, p) => s + p.amount, 0);
       due_amount = payments.filter((p) => p.method === 'due').reduce((s, p) => s + p.amount, 0);
@@ -149,8 +151,16 @@ export function PaymentModal({
               </Select>
               <Input
                 type="number"
+                min="0"
+                step="0.01"
                 value={splitA.amount}
-                onChange={(e) => setSplitA((s) => ({ ...s, amount: e.target.value }))}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  const aPaisa = Math.max(0, toPaisa(val));
+                  const remPaisa = Math.max(0, total - aPaisa);
+                  setSplitA((s) => ({ ...s, amount: val }));
+                  setSplitB((s) => ({ ...s, amount: remPaisa > 0 ? fromPaisa(remPaisa) : 0 }));
+                }}
               />
             </div>
             <div className="space-y-2">
@@ -167,8 +177,16 @@ export function PaymentModal({
               </Select>
               <Input
                 type="number"
+                min="0"
+                step="0.01"
                 value={splitB.amount}
-                onChange={(e) => setSplitB((s) => ({ ...s, amount: e.target.value }))}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  const bPaisa = Math.max(0, toPaisa(val));
+                  const remPaisa = Math.max(0, total - bPaisa);
+                  setSplitB((s) => ({ ...s, amount: val }));
+                  setSplitA((s) => ({ ...s, amount: remPaisa > 0 ? fromPaisa(remPaisa) : 0 }));
+                }}
               />
             </div>
           </div>
