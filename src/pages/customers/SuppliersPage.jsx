@@ -45,10 +45,12 @@ export default function SuppliersPage() {
 
   const columns = [
     {
-      id: 'index',
-      header: '#',
+      accessorKey: 'code',
+      header: 'ID',
       cell: ({ row }) => (
-        <span className="text-slate-400">{(safePage - 1) * pageSize + row.index + 1}</span>
+        <span className="font-mono text-base font-medium text-slate-700">
+          {row.original.code || row.original.id}
+        </span>
       ),
     },
     {
@@ -149,7 +151,7 @@ export default function SuppliersPage() {
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
             className="input h-10 pl-10"
-            placeholder="Search supplier by name or mobile…"
+            placeholder="Search by ID, name or mobile…"
             value={q}
             onChange={(e) => {
               setQ(e.target.value);

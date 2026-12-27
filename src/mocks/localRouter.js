@@ -1439,7 +1439,14 @@ export async function localRequest(method, url, body, config = {}) {
     requireUser(headers);
     const q = String(params.q || '').toLowerCase();
     let list = db.suppliers.map(supplierStats);
-    if (q) list = list.filter((s) => s.name.toLowerCase().includes(q) || s.mobile.includes(q));
+    if (q) {
+      list = list.filter(
+        (s) =>
+          (s.code || '').toLowerCase().includes(q) ||
+          s.name.toLowerCase().includes(q) ||
+          s.mobile.includes(q),
+      );
+    }
     return ok(list);
   }
   {
@@ -1463,8 +1470,13 @@ export async function localRequest(method, url, body, config = {}) {
   }
   if (m === 'post' && path === '/suppliers') {
     const user = requireUser(headers);
+    const maxCode = db.suppliers.reduce((max, s) => {
+      const matchCode = /^SUP-(\d+)$/i.exec(String(s.code || ''));
+      return matchCode ? Math.max(max, Number(matchCode[1])) : max;
+    }, 1000);
     const supplier = {
       id: uid('sup'),
+      code: `SUP-${maxCode + 1}`,
       name: body.name,
       mobile: body.mobile,
       address: body.address || '',

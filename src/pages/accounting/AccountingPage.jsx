@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ArrowDownLeft,
+  ArrowUpRight,
   CalendarDays,
   Download,
   Pencil,
@@ -271,13 +273,22 @@ export default function AccountingPage() {
     safeExpPage * expPageSize,
   );
 
-  const cashEntries = cashbookQ.data?.entries || [];
+  const cashEntries = useMemo(() => cashbookQ.data?.entries || [], [cashbookQ.data]);
   const cashTotal = cashEntries.length;
   const safeCashPage = Math.min(cashPage, Math.max(1, Math.ceil(cashTotal / cashPageSize)));
   const pagedCashEntries = cashEntries.slice(
     (safeCashPage - 1) * cashPageSize,
     safeCashPage * cashPageSize,
   );
+  const cashSummary = useMemo(() => {
+    const totalIn = cashEntries
+      .filter((e) => e.type === 'in')
+      .reduce((s, e) => s + (e.amount || 0), 0);
+    const totalOut = cashEntries
+      .filter((e) => e.type !== 'in')
+      .reduce((s, e) => s + (e.amount || 0), 0);
+    return { totalIn, totalOut };
+  }, [cashEntries]);
 
   const expenseColumns = [
     {
@@ -362,16 +373,49 @@ export default function AccountingPage() {
     {
       accessorKey: 'created_at',
       header: t.common.date,
-      cell: ({ getValue }) => formatDhaka(getValue()),
+      cell: ({ getValue }) => (
+        <span className="text-slate-600">{formatDhaka(getValue())}</span>
+      ),
     },
-    { accessorKey: 'type', header: t.common.status },
-    { accessorKey: 'category', header: t.accounting.category },
-    { accessorKey: 'method', header: t.pos.paymentMethod },
+    {
+      accessorKey: 'type',
+      header: t.common.status,
+      cell: ({ getValue }) => {
+        const isIn = getValue() === 'in';
+        return (
+          <Badge tone={isIn ? 'green' : 'red'}>
+            {isIn ? 'Cash In' : 'Cash Out'}
+          </Badge>
+        );
+      },
+    },
+    {
+      accessorKey: 'category',
+      header: 'Type',
+      cell: ({ getValue }) => (
+        <span className="font-medium capitalize text-slate-700">
+          {String(getValue() || '').replace(/_/g, ' ')}
+        </span>
+      ),
+    },
+    {
+      accessorKey: 'method',
+      header: t.pos.paymentMethod,
+      cell: ({ getValue }) => (
+        <span className="font-medium capitalize text-slate-700">{getValue() || 'cash'}</span>
+      ),
+    },
     {
       accessorKey: 'amount',
       header: t.accounting.amount,
       cell: ({ row }) => (
-        <span className={row.original.type === 'in' ? 'text-emerald-600' : 'text-rose-600'}>
+        <span
+          className={
+            row.original.type === 'in'
+              ? 'font-semibold text-emerald-600'
+              : 'font-semibold text-rose-600'
+          }
+        >
           {row.original.type === 'in' ? '+' : '-'}
           {formatTaka(row.original.amount)}
         </span>
@@ -562,30 +606,71 @@ export default function AccountingPage() {
         </>
       ) : (
         <>
-          <div className="grid gap-2 sm:grid-cols-3">
-            <Input
-              type="date"
-              label={t.common.from}
-              value={from}
-              onChange={(e) => {
-                setFrom(e.target.value);
-                setCashPage(1);
-              }}
+          <div className="grid gap-3 sm:grid-cols-3">
+            <StockStatCard
+              label="Total Cash In"
+              value={formatTaka(cashSummary.totalIn)}
+              icon={ArrowDownLeft}
+              tone="green"
             />
-            <Input
-              type="date"
-              label={t.common.to}
-              value={to}
-              onChange={(e) => {
-                setTo(e.target.value);
-                setCashPage(1);
-              }}
+            <StockStatCard
+              label="Total Cash Out"
+              value={formatTaka(cashSummary.totalOut)}
+              icon={ArrowUpRight}
+              tone="rose"
             />
-            <div className="card flex items-end p-3">
-              <div>
-                <p className="text-xs text-slate-500">{t.common.total}</p>
-                <p className="text-lg font-bold">{formatTaka(cashbookQ.data?.balance || 0)}</p>
+            <StockStatCard
+              label="Net Balance"
+              value={formatTaka(cashbookQ.data?.balance || 0)}
+              icon={Wallet}
+              tone="blue"
+            />
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 sm:flex-nowrap">
+                  <CalendarDays className="h-4 w-4 shrink-0 text-brand-600" />
+                  <input
+                    type="date"
+                    className="h-8 min-w-0 flex-1 border-0 bg-transparent text-xs text-slate-700 outline-none sm:w-[8.5rem] sm:flex-none sm:text-sm"
+                    value={from}
+                    onChange={(e) => {
+                      setFrom(e.target.value);
+                      setCashPage(1);
+                    }}
+                    aria-label={t.common.from}
+                  />
+                  <span className="text-xs font-medium text-slate-400">to</span>
+                  <input
+                    type="date"
+                    className="h-8 min-w-0 flex-1 border-0 bg-transparent text-xs text-slate-700 outline-none sm:w-[8.5rem] sm:flex-none sm:text-sm"
+                    value={to}
+                    onChange={(e) => {
+                      setTo(e.target.value);
+                      setCashPage(1);
+                    }}
+                    aria-label={t.common.to}
+                  />
+                </div>
+                {from ? (
+                  <Button
+                    variant="secondary"
+                    className="h-10 shrink-0"
+                    onClick={() => {
+                      setFrom('');
+                      setTo(todayDhaka());
+                      setCashPage(1);
+                    }}
+                  >
+                    Clear
+                  </Button>
+                ) : null}
               </div>
+              <span className="text-xs font-semibold text-slate-500">
+                {cashTotal} {cashTotal === 1 ? 'entry' : 'entries'}
+              </span>
             </div>
           </div>
           <DataTable

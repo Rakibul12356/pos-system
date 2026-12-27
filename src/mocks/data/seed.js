@@ -149,6 +149,7 @@ export function createSeedDb() {
   const suppliers = [
     {
       id: 'sup_1',
+      code: 'SUP-1001',
       name: 'Dhaka Wholesale Traders',
       mobile: '01710001111',
       address: 'Kawran Bazar',
@@ -159,6 +160,7 @@ export function createSeedDb() {
     },
     {
       id: 'sup_2',
+      code: 'SUP-1002',
       name: 'Pran Distribution',
       mobile: '01820002222',
       address: 'Tejgaon',
@@ -169,6 +171,7 @@ export function createSeedDb() {
     },
     {
       id: 'sup_3',
+      code: 'SUP-1003',
       name: 'Fresh Food Supply',
       mobile: '01930003333',
       address: 'Jatrabari',
@@ -435,7 +438,7 @@ export function createSeedDb() {
     }));
 
   return {
-    seedVersion: 6,
+    seedVersion: 7,
     users,
     categories,
     products,

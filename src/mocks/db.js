@@ -51,27 +51,27 @@ function shiftRecords(list = [], deltaMs, { syncExpenseDate = false } = {}) {
   });
 }
 
-function ensureCustomerCodes(customers = []) {
-  if (!customers.some((c) => !c.code)) return { customers, changed: false };
-  let maxNum = customers.reduce((max, c) => {
-    const m = /^CS-(\d+)$/i.exec(String(c.code || ''));
+function ensurePrefixCodes(list = [], prefix = 'CS') {
+  if (!list.some((item) => !item.code)) return { items: list, changed: false };
+  const pattern = new RegExp(`^${prefix}-(\\d+)$`, 'i');
+  let maxNum = list.reduce((max, item) => {
+    const m = pattern.exec(String(item.code || ''));
     return m ? Math.max(max, Number(m[1])) : max;
   }, 1000);
-  // Assign oldest first so seeded customers get CS-1001..CS-1004 and new ones get CS-1005+
-  const ordered = [...customers]
-    .map((c, idx) => ({ c, idx }))
-    .sort((a, b) => ((a.c.created_at || '') > (b.c.created_at || '') ? 1 : -1));
-  const codes = new Array(customers.length);
-  ordered.forEach(({ c, idx }) => {
-    if (c.code) {
-      codes[idx] = c.code;
+  const ordered = [...list]
+    .map((item, idx) => ({ item, idx }))
+    .sort((a, b) => ((a.item.created_at || '') > (b.item.created_at || '') ? 1 : -1));
+  const codes = new Array(list.length);
+  ordered.forEach(({ item, idx }) => {
+    if (item.code) {
+      codes[idx] = item.code;
     } else {
       maxNum += 1;
-      codes[idx] = `CS-${maxNum}`;
+      codes[idx] = `${prefix}-${maxNum}`;
     }
   });
   return {
-    customers: customers.map((c, idx) => ({ ...c, code: codes[idx] })),
+    items: list.map((item, idx) => ({ ...item, code: codes[idx] })),
     changed: true,
   };
 }
@@ -280,7 +280,8 @@ function hydrate() {
       );
       const missingMovements = fresh.stockMovements.filter((m) => missingSaleIds.has(m.ref_id));
 
-      const { customers: codedCustomers } = ensureCustomerCodes(next.customers);
+      const { items: codedCustomers } = ensurePrefixCodes(next.customers, 'CS');
+      const { items: codedSuppliers } = ensurePrefixCodes(next.suppliers, 'SUP');
       const { purchases: fixedPurchases } = ensureSupplierOpeningPurchases({
         ...next,
         purchases: next.purchases || [],
@@ -292,8 +293,9 @@ function hydrate() {
       const { stockBatches: initBatches } = ensureStockBatches(next);
       const merged = {
         ...next,
-        seedVersion: 6,
+        seedVersion: 7,
         customers: codedCustomers,
+        suppliers: codedSuppliers,
         sales: [...(next.sales || []), ...missingSales],
         expenses: [...(next.expenses || []), ...missingExpenses],
         cashbook: [...(next.cashbook || []), ...missingCashbook],
@@ -307,8 +309,13 @@ function hydrate() {
       return merged;
     }
 
-    const { customers: codedCustomers, changed: codesChanged } = ensureCustomerCodes(
+    const { items: codedCustomers, changed: codesChanged } = ensurePrefixCodes(
       stored.customers,
+      'CS',
+    );
+    const { items: codedSuppliers, changed: supCodesChanged } = ensurePrefixCodes(
+      stored.suppliers,
+      'SUP',
     );
     const { purchases: fixedPurchases, changed: purChanged } =
       (stored.seedVersion || 1) < 4
@@ -322,11 +329,19 @@ function hydrate() {
       (stored.seedVersion || 1) < 6
         ? ensureStockBatches(stored)
         : { stockBatches: stored.stockBatches || [], changed: false };
-    if (codesChanged || purChanged || ntfChanged || batChanged || (stored.seedVersion || 1) < 6) {
+    if (
+      codesChanged ||
+      supCodesChanged ||
+      purChanged ||
+      ntfChanged ||
+      batChanged ||
+      (stored.seedVersion || 1) < 7
+    ) {
       const updated = {
         ...stored,
-        seedVersion: 6,
+        seedVersion: 7,
         customers: codedCustomers,
+        suppliers: codedSuppliers,
         purchases: fixedPurchases,
         notifications: initNtfs,
         stockBatches: initBatches,

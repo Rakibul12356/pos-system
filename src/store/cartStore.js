@@ -37,7 +37,7 @@ export const useCartStore = create((set, get) => ({
       const nextQty = Math.min(available, items[idx].qty + qty);
       items[idx] = { ...items[idx], qty: nextQty, max_stock: available, batches };
     } else {
-      items.push({
+      items.unshift({
         product_id: product.id,
         name: product.name,
         unit: product.unit,
