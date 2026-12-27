@@ -140,7 +140,10 @@ export async function localRequest(method, url, body, config = {}) {
     const week_sales = sumTotal(activeSales.filter((s) => weekKeys.has(saleDate(s))));
 
     const monthPrefix = today.slice(0, 7);
-    const month_sales = sumTotal(activeSales.filter((s) => saleDate(s).startsWith(monthPrefix)));
+    const monthSalesList = activeSales.filter((s) => saleDate(s).startsWith(monthPrefix));
+    const month_sales = sumTotal(monthSalesList);
+    const month_profit = sumProfit(monthSalesList);
+    const month_orders = monthSalesList.length;
 
     const due_total = db.customers.reduce((s, c) => s + c.due_balance, 0);
     const supplier_due_total = db.suppliers.reduce((s, sup) => s + (sup.payable_balance || 0), 0);
@@ -267,6 +270,8 @@ export async function localRequest(method, url, body, config = {}) {
       yesterday_sales,
       week_sales,
       month_sales,
+      month_profit,
+      month_orders,
       today_expenses,
       cash_balance,
       due_total,

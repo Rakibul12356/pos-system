@@ -353,11 +353,11 @@ export default function DashboardPage() {
           tone="emerald"
         />
         <StatCard
-          label={t.dashboard.todayProfit}
-          value={fmt(data.today_profit)}
+          label={t.dashboard.monthProfit}
+          value={fmt(data.month_profit || 0)}
           icon={Banknote}
           tone="sky"
-          hint={`${num(data.today_orders)} ${t.dashboard.todayOrders.toLowerCase()}`}
+          hint={`${num(data.month_orders || 0)} orders this month`}
         />
         <StatCard
           label={t.dashboard.dueTotal}
@@ -395,7 +395,13 @@ export default function DashboardPage() {
         {[
           { label: t.dashboard.products, value: data.products_count, icon: Boxes },
           { label: t.dashboard.customers, value: data.customers_count, icon: Users },
-          { label: t.dashboard.invoices, value: data.invoices_count, icon: Receipt },
+          {
+            label: t.dashboard.todayProfit,
+            value: fmt(data.today_profit),
+            icon: Banknote,
+            money: true,
+            sub: `${num(data.today_orders)} orders`,
+          },
           {
             label: t.dashboard.todaySales,
             value: fmt(data.today_sales),
@@ -426,6 +432,10 @@ export default function DashboardPage() {
                   >
                     {item.trend >= 0 ? '+' : '-'}
                     {Math.abs(item.trend)}%
+                  </span>
+                ) : item.sub ? (
+                  <span className="shrink-0 text-[11px] font-medium text-slate-400">
+                    {item.sub}
                   </span>
                 ) : null}
               </div>
