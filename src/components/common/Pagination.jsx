@@ -16,14 +16,14 @@ export function Pagination({
   return (
     <div
       className={cn(
-        'flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between',
+        'flex flex-col items-center gap-3 text-center lg:flex-row lg:items-center lg:justify-between lg:text-left',
         className,
       )}
     >
       <p className="text-sm text-slate-600">
         {t.common.showingResults(from, to, safeTotal)}
       </p>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center justify-center gap-2">
         <button
           type="button"
           disabled={page <= 1}
