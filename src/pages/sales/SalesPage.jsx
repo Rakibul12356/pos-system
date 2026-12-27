@@ -1,13 +1,18 @@
-import { useMemo, useState } from 'react';
-import { Search, CalendarDays } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Search, CalendarDays, Eye, Download, RotateCcw } from 'lucide-react';
+import { toast } from 'react-toastify';
 import { PageHeader } from '@/components/common/PageHeader';
 import { DataTable } from '@/components/common/DataTable';
+import { ReceiptModal } from '@/components/pos/ReceiptModal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { Badge } from '@/components/ui/Badge';
 import { useCreateReturn, useSales } from '@/hooks/sales/useSales';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import api from '@/lib/axios';
+import { downloadInvoice } from '@/lib/invoiceDownload';
 import { formatDhaka, formatTaka, todayDhaka } from '@/lib/utils';
 import { t } from '@/config/strings';
 
@@ -16,6 +21,7 @@ export default function SalesPage() {
   const [page, setPage] = useState(1);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState(todayDhaka());
+  const [viewing, setViewing] = useState(null);
   const [returning, setReturning] = useState(null);
   const [restock, setRestock] = useState(true);
   const [returnQty, setReturnQty] = useState({});
@@ -25,6 +31,18 @@ export default function SalesPage() {
   const filters = { q: debounced, page, pageSize, from: from || undefined, to: to || undefined };
   const salesQ = useSales(filters);
   const returnMut = useCreateReturn();
+  const settingsQ = useQuery({
+    queryKey: ['settings'],
+    queryFn: async () => (await api.get('/settings')).data,
+  });
+
+  const handleDownload = useCallback(
+    (sale) => {
+      downloadInvoice(sale, settingsQ.data);
+      toast.success(`Downloaded ${sale.invoice_no}`);
+    },
+    [settingsQ.data],
+  );
 
   const columns = useMemo(
     () => [
@@ -70,28 +88,48 @@ export default function SalesPage() {
       {
         id: 'actions',
         header: t.common.actions,
-        cell: ({ row }) =>
-          row.original.status === 'completed' ? (
-            <Button
-              variant="secondary"
-              className="h-8 px-3 text-xs"
-              onClick={() => {
-                setReturning(row.original);
-                const qty = {};
-                row.original.items.forEach((i) => {
-                  qty[i.product_id] = i.qty;
-                });
-                setReturnQty(qty);
-              }}
-            >
-              {t.sales.returnItems}
-            </Button>
-          ) : (
-            <span className="text-xs text-slate-400">—</span>
-          ),
+        cell: ({ row }) => {
+          const sale = row.original;
+          return (
+            <div className="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                className="h-8 gap-1 px-2 text-slate-700"
+                onClick={() => setViewing({ ...sale, shop: settingsQ.data || {} })}
+              >
+                <Eye className="h-4.5 w-4.5" />
+               
+              </Button>
+              <Button
+                variant="ghost"
+                className="h-8 gap-1 px-2 text-emerald-700"
+                onClick={() => handleDownload(sale)}
+              >
+                <Download className="h-4.5 w-4.5" />
+          
+              </Button>
+              <Button
+                variant="ghost"
+                className="h-8 gap-1 px-2 text-amber-700"
+                disabled={sale.status !== 'completed'}
+                onClick={() => {
+                  setReturning(sale);
+                  const qty = {};
+                  sale.items.forEach((i) => {
+                    qty[i.product_id] = i.qty;
+                  });
+                  setReturnQty(qty);
+                }}
+              >
+                <RotateCcw className="h-4.5 w-4.5" />
+           
+              </Button>
+            </div>
+          );
+        },
       },
     ],
-    [],
+    [handleDownload, settingsQ.data],
   );
 
   return (
@@ -169,6 +207,13 @@ export default function SalesPage() {
           total: salesQ.data?.total || 0,
           onPageChange: setPage,
         }}
+      />
+
+      <ReceiptModal
+        open={Boolean(viewing)}
+        onClose={() => setViewing(null)}
+        sale={viewing}
+        bengali={Boolean(settingsQ.data?.bengali_digits)}
       />
 
       <Modal open={!!returning} onClose={() => setReturning(null)} title={t.sales.returns} wide>

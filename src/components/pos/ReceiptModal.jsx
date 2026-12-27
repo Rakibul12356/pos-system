@@ -66,6 +66,18 @@ export function ReceiptModal({ open, onClose, sale, bengali }) {
             <span>{t.pos.grandTotal}</span>
             <span>{formatTaka(sale.total, { bengali })}</span>
           </div>
+          {(sale.due_amount || 0) > 0 ? (
+            <>
+              <div className="flex justify-between">
+                <span>{t.common.paid}</span>
+                <span>{formatTaka(sale.paid_amount || 0, { bengali })}</span>
+              </div>
+              <div className="flex justify-between font-bold">
+                <span>{t.common.due}</span>
+                <span>{formatTaka(sale.due_amount, { bengali })}</span>
+              </div>
+            </>
+          ) : null}
         </div>
         <hr className="my-2 border-dashed border-black" />
         <p className="text-center">{shop.receipt_footer}</p>
