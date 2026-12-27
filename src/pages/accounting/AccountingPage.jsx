@@ -456,38 +456,6 @@ export default function AccountingPage() {
             />
           </div>
 
-          {stats.breakdown.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-              <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-slate-400">
-                By category:
-              </span>
-              {stats.breakdown.map((item) => {
-                const active = categoryFilter === item.name;
-                return (
-                  <button
-                    key={item.name}
-                    type="button"
-                    onClick={() => {
-                      setCategoryFilter(active ? '' : item.name);
-                      setExpPage(1);
-                    }}
-                    className={cn(
-                      'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition',
-                      active
-                        ? 'bg-brand-500 text-white shadow-sm'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200/70',
-                    )}
-                  >
-                    <span>{item.name}</span>
-                    <span className={active ? 'text-white/90' : 'text-slate-500'}>
-                      {formatTaka(item.amount)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          ) : null}
-
           <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative min-w-[12rem] flex-1 basis-[14rem]">
