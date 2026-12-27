@@ -421,8 +421,21 @@ export function createSeedDb() {
       });
     });
 
+  const stockBatches = products
+    .filter((p) => (p.stock || 0) > 0)
+    .map((p) => ({
+      id: uid('bat'),
+      product_id: p.id,
+      purchase_id: null,
+      initial_qty: p.stock,
+      remaining_qty: p.stock,
+      cost_price: p.cost_price,
+      sale_price: p.sale_price,
+      created_at: p.created_at,
+    }));
+
   return {
-    seedVersion: 5,
+    seedVersion: 6,
     users,
     categories,
     products,
@@ -431,6 +444,7 @@ export function createSeedDb() {
     settings,
     sales,
     stockMovements,
+    stockBatches,
     payments,
     expenses,
     purchases,

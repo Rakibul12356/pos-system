@@ -74,6 +74,8 @@ export default function InventoryPage() {
     supplier_id: '',
     qty: '1',
     cost: '',
+    salePrice: '',
+    applyToOld: true,
     status: 'paid',
     paidAmount: '',
     method: 'cash',
@@ -108,7 +110,10 @@ export default function InventoryPage() {
     const out = list.filter((p) => p.stock <= 0).length;
     const low = list.filter((p) => p.stock > 0 && p.stock <= p.min_stock).length;
     const ok = list.filter((p) => p.stock > p.min_stock).length;
-    const stockValue = list.reduce((s, p) => s + p.stock * p.cost_price, 0);
+    const stockValue = list.reduce(
+      (s, p) => s + (p.stock_value != null ? p.stock_value : p.stock * p.cost_price),
+      0,
+    );
     const pct = (n) => (total ? (n / total) * 100 : 0);
     return {
       total,
@@ -201,7 +206,24 @@ export default function InventoryPage() {
       {
         accessorKey: 'cost_price',
         header: t.products.purchasePrice,
-        cell: ({ getValue }) => formatTaka(getValue()),
+        cell: ({ row, getValue }) => {
+          const batches = row.original.batches || [];
+          return (
+            <div>
+              <span>{formatTaka(getValue())}</span>
+              {batches.length > 1 ? (
+                <p
+                  className="text-[11px] font-medium text-slate-400"
+                  title={batches
+                    .map((b) => `${b.remaining_qty} ${row.original.unit} @ ${formatTaka(b.cost_price)}`)
+                    .join(' · ')}
+                >
+                  FIFO ({batches.length} batches)
+                </p>
+              ) : null}
+            </div>
+          );
+        },
       },
       {
         accessorKey: 'sale_price',
@@ -265,6 +287,8 @@ export default function InventoryPage() {
                   supplier_id: prod.supplier_id || '',
                   qty: '1',
                   cost: String(fromPaisa(prod.cost_price)),
+                  salePrice: String(fromPaisa(prod.sale_price)),
+                  applyToOld: true,
                   status: 'paid',
                   paidAmount: '',
                   method: 'cash',
@@ -325,7 +349,7 @@ export default function InventoryPage() {
         fromPaisa(p.sale_price),
         p.stock,
         p.min_stock,
-        fromPaisa(p.stock * p.cost_price),
+        fromPaisa(p.stock_value != null ? p.stock_value : p.stock * p.cost_price),
         stockLevel(p) === 'out'
           ? t.inventory.outOfStock
           : stockLevel(p) === 'low'
@@ -531,8 +555,9 @@ export default function InventoryPage() {
               e.preventDefault();
               const qtyNum = Number(restockForm.qty) || 0;
               const costPaisa = toPaisa(restockForm.cost);
+              const salePaisa = toPaisa(restockForm.salePrice);
               const totalPaisa = qtyNum * costPaisa;
-              if (qtyNum <= 0 || costPaisa <= 0) {
+              if (qtyNum <= 0 || costPaisa <= 0 || salePaisa <= 0) {
                 toast.error(t.common.required);
                 return;
               }
@@ -554,18 +579,32 @@ export default function InventoryPage() {
                       name: restockProduct.name,
                       qty: qtyNum,
                       cost_price: costPaisa,
+                      sale_price: salePaisa,
+                      apply_sale_price_to_old: restockForm.applyToOld,
                     },
                   ],
                   paid,
                   status: restockForm.status,
                   method: restockForm.method,
                   note: restockForm.note,
+                  apply_sale_price_to_old: restockForm.applyToOld,
                 },
                 { onSuccess: () => setRestockProduct(null) },
               );
             }}
           >
-            <div className="grid gap-3 sm:grid-cols-3">
+            {restockProduct.stock > 0 ? (
+              <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                Existing stock: <span className="font-semibold text-slate-800">{restockProduct.stock} {restockProduct.unit}</span>
+                {' · '}Avg cost: <span className="font-semibold text-slate-800">{formatTaka(restockProduct.cost_price)}</span>
+                {' · '}Current sell: <span className="font-semibold text-slate-800">{formatTaka(restockProduct.sale_price)}</span>
+                {(restockProduct.batches || []).length > 1
+                  ? ` (${restockProduct.batches.length} FIFO batches)`
+                  : ' (FIFO tracks old & new cost separately)'}
+              </div>
+            ) : null}
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Select
                 label={t.inventory.supplier}
                 value={restockForm.supplier_id}
@@ -597,7 +636,39 @@ export default function InventoryPage() {
                 onChange={(e) => setRestockForm((s) => ({ ...s, cost: e.target.value }))}
                 required
               />
+              <Input
+                label={`${t.products.sellingPrice} (৳) *`}
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={restockForm.salePrice}
+                onChange={(e) => setRestockForm((s) => ({ ...s, salePrice: e.target.value }))}
+                required
+              />
             </div>
+
+            {restockProduct.stock > 0 ? (
+              <label className="flex items-start gap-2.5 rounded-xl border border-emerald-100 bg-emerald-50/50 px-3 py-2.5 text-xs">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 accent-brand-500"
+                  checked={restockForm.applyToOld}
+                  onChange={(e) =>
+                    setRestockForm((s) => ({ ...s, applyToOld: e.target.checked }))
+                  }
+                />
+                <span>
+                  <span className="font-semibold text-slate-800">
+                    Apply new selling price to remaining {restockProduct.stock} {restockProduct.unit} too
+                  </span>
+                  <span className="mt-0.5 block text-slate-500">
+                    {restockForm.applyToOld
+                      ? `All stock will sell at ৳${restockForm.salePrice || '0'}. Old batch cost is still preserved (FIFO).`
+                      : `Old ${restockProduct.stock} ${restockProduct.unit} sells at ${formatTaka(restockProduct.sale_price)} first, then new stock switches to ৳${restockForm.salePrice || '0'}.`}
+                  </span>
+                </span>
+              </label>
+            ) : null}
 
             <PurchasePaymentBox
               qty={restockForm.qty}

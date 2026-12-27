@@ -1,5 +1,6 @@
 import { db, delay, getUserFromAuth, persist, publicUser } from './db';
 import { todayDhaka, uid } from '@/lib/utils';
+import { allocateFifo } from '@/lib/fifo';
 
 function ok(data, status = 200) {
   return { data, status };
@@ -128,6 +129,48 @@ function inRange(iso, from, to) {
   return true;
 }
 
+function getProductBatches(productId) {
+  return (db.stockBatches || [])
+    .filter((b) => b.product_id === productId && (b.remaining_qty || 0) > 0)
+    .sort((a, b) => (a.created_at > b.created_at ? 1 : -1));
+}
+
+function getProductStockValue(prod) {
+  const open = getProductBatches(prod.id);
+  if (!open.length) return (prod.stock || 0) * (prod.cost_price || 0);
+  return open.reduce((s, b) => s + b.remaining_qty * b.cost_price, 0);
+}
+
+function syncProductFromBatches(prod) {
+  if (!prod) return;
+  const open = getProductBatches(prod.id);
+  if (!open.length) {
+    prod.stock = 0;
+    return;
+  }
+  const totalStock = open.reduce((s, b) => s + b.remaining_qty, 0);
+  const totalValue = open.reduce((s, b) => s + b.remaining_qty * b.cost_price, 0);
+  prod.stock = totalStock;
+  prod.cost_price = Math.round(totalValue / totalStock);
+  prod.sale_price = open[0].sale_price ?? prod.sale_price;
+}
+
+function enrichProduct(p) {
+  const batches = getProductBatches(p.id);
+  const stock_value = batches.length
+    ? batches.reduce((s, b) => s + b.remaining_qty * b.cost_price, 0)
+    : (p.stock || 0) * (p.cost_price || 0);
+  return {
+    ...p,
+    category_name: db.categories.find((c) => c.id === p.category_id)?.name,
+    subcategory_name: p.subcategory_id
+      ? db.categories.find((c) => c.id === p.subcategory_id)?.name || null
+      : null,
+    batches,
+    stock_value,
+  };
+}
+
 function effectiveSale(sale) {
   if (!sale || sale.status === 'void') {
     return {
@@ -140,7 +183,10 @@ function effectiveSale(sale) {
       returnedQtyByProduct: {},
     };
   }
-  const rawCost = (sale.items || []).reduce((c, i) => c + (i.cost_price || 0) * (i.qty || 0), 0);
+  const rawCost = (sale.items || []).reduce(
+    (c, i) => c + (i.total_cost != null ? i.total_cost : (i.cost_price || 0) * (i.qty || 0)),
+    0,
+  );
   const saleReturns = (db.returns || []).filter((r) => r.sale_id === sale.id);
   const returnedQtyByProduct = {};
   saleReturns.forEach((ret) => {
@@ -579,13 +625,7 @@ export async function localRequest(method, url, body, config = {}) {
       requireUser(headers);
       const product = db.products.find((x) => (x.barcodes || []).includes(p.code));
       if (!product) err('Not found', 404);
-      return ok({
-        ...product,
-        category_name: db.categories.find((c) => c.id === product.category_id)?.name,
-        subcategory_name: product.subcategory_id
-          ? db.categories.find((c) => c.id === product.subcategory_id)?.name || null
-          : null,
-      });
+      return ok(enrichProduct(product));
     }
   }
 
@@ -626,13 +666,7 @@ export async function localRequest(method, url, body, config = {}) {
     });
     const total = list.length;
     const start = (page - 1) * pageSize;
-    const data = list.slice(start, start + pageSize).map((p) => ({
-      ...p,
-      category_name: db.categories.find((c) => c.id === p.category_id)?.name,
-      subcategory_name: p.subcategory_id
-        ? db.categories.find((c) => c.id === p.subcategory_id)?.name || null
-        : null,
-    }));
+    const data = list.slice(start, start + pageSize).map(enrichProduct);
     return ok({ data, total, page, pageSize });
   }
 
@@ -642,7 +676,7 @@ export async function localRequest(method, url, body, config = {}) {
       requireUser(headers);
       const product = db.products.find((x) => x.id === p.id);
       if (!product) err('Not found', 404);
-      return ok(product);
+      return ok(enrichProduct(product));
     }
     if (m === 'put' && p) {
       requireUser(headers);
@@ -650,17 +684,29 @@ export async function localRequest(method, url, body, config = {}) {
       if (idx < 0) err('Not found', 404);
       const conflict = findBarcodeConflict(body.barcodes || [], p.id);
       if (conflict) err(`Barcode already used: ${conflict}`, 400);
+      const now = new Date().toISOString();
       db.products[idx] = {
         ...db.products[idx],
         ...body,
         stock: db.products[idx].stock,
         subcategory_id: body.subcategory_id || null,
         id: p.id,
-        updated_at: new Date().toISOString(),
+        updated_at: now,
       };
-      syncProductStockNotification(db.products[idx], db.products[idx].updated_at);
+      const openBatches = getProductBatches(p.id);
+      if (body.sale_price != null && openBatches.length) {
+        const nextSale = Number(body.sale_price) || 0;
+        openBatches.forEach((b) => {
+          b.sale_price = nextSale;
+        });
+      }
+      if (body.cost_price != null && openBatches.length === 1) {
+        openBatches[0].cost_price = Number(body.cost_price) || 0;
+      }
+      if (openBatches.length) syncProductFromBatches(db.products[idx]);
+      syncProductStockNotification(db.products[idx], now);
       persist();
-      return ok(db.products[idx]);
+      return ok(enrichProduct(db.products[idx]));
     }
   }
 
@@ -712,6 +758,7 @@ export async function localRequest(method, url, body, config = {}) {
     };
     db.products.unshift(product);
 
+    let initialPurchaseId = null;
     if (pay && purchaseTotal > 0) {
       const purchase = {
         id: uid('pur'),
@@ -722,6 +769,7 @@ export async function localRequest(method, url, body, config = {}) {
             name: product.name,
             qty: initialStock,
             cost_price: costPrice,
+            sale_price: product.sale_price,
           },
         ],
         total: purchaseTotal,
@@ -734,6 +782,7 @@ export async function localRequest(method, url, body, config = {}) {
         created_by: user.id,
         created_at: now,
       };
+      initialPurchaseId = purchase.id;
       db.purchases.unshift(purchase);
       db.stockMovements.unshift({
         id: uid('mov'),
@@ -766,12 +815,26 @@ export async function localRequest(method, url, body, config = {}) {
       }
     }
 
+    if (initialStock > 0) {
+      db.stockBatches = db.stockBatches || [];
+      db.stockBatches.push({
+        id: uid('bat'),
+        product_id: product.id,
+        purchase_id: initialPurchaseId,
+        initial_qty: initialStock,
+        remaining_qty: initialStock,
+        cost_price: costPrice,
+        sale_price: product.sale_price,
+        created_at: now,
+      });
+    }
+
     if (product.active && product.stock <= product.min_stock) {
       syncProductStockNotification(product, now);
     }
 
     persist();
-    return ok(product, 201);
+    return ok(enrichProduct(product), 201);
   }
 
   // Sales
@@ -832,11 +895,51 @@ export async function localRequest(method, url, body, config = {}) {
         const linePart =
           orig.qty > 0 ? Math.round((orig.line_total / orig.qty) * qty) : 0;
         returnedSubtotal += linePart;
-        returnedCost += (orig.cost_price || 0) * qty;
+
+        let itemReturnedCost = 0;
+        if (Array.isArray(orig.batch_allocations) && orig.batch_allocations.length) {
+          let leftToAccount = qty;
+          for (let bi = orig.batch_allocations.length - 1; bi >= 0 && leftToAccount > 0; bi -= 1) {
+            const alloc = orig.batch_allocations[bi];
+            const take = Math.min(leftToAccount, alloc.qty || 0);
+            if (take <= 0) continue;
+            itemReturnedCost += take * (alloc.cost_price || 0);
+            if (body.restock) {
+              const bat = (db.stockBatches || []).find((b) => b.id === alloc.batch_id);
+              if (bat) {
+                bat.remaining_qty = Math.min(
+                  bat.initial_qty || bat.remaining_qty + take,
+                  (bat.remaining_qty || 0) + take,
+                );
+              }
+            }
+            leftToAccount -= take;
+          }
+          if (leftToAccount > 0) {
+            itemReturnedCost += leftToAccount * (orig.cost_price || 0);
+          }
+        } else {
+          itemReturnedCost = (orig.cost_price || 0) * qty;
+        }
+        returnedCost += itemReturnedCost;
+
         if (body.restock) {
           const prod = db.products.find((x) => x.id === orig.product_id);
           if (prod) {
-            prod.stock += qty;
+            if (!orig.batch_allocations?.length) {
+              db.stockBatches = db.stockBatches || [];
+              db.stockBatches.push({
+                id: uid('bat'),
+                product_id: prod.id,
+                purchase_id: null,
+                initial_qty: qty,
+                remaining_qty: qty,
+                cost_price: orig.cost_price || prod.cost_price,
+                sale_price: prod.sale_price,
+                created_at: now,
+              });
+            }
+            syncProductFromBatches(prod);
             prod.updated_at = now;
             syncProductStockNotification(prod, now);
           }
@@ -945,10 +1048,50 @@ export async function localRequest(method, url, body, config = {}) {
       if (prod.stock < item.qty) err(`Insufficient stock for ${prod.name}`, 400);
     }
     const now = new Date().toISOString();
+    const saleItems = [];
+    for (const item of body.items || []) {
+      const prod = db.products.find((x) => x.id === item.product_id);
+      if (!prod) {
+        saleItems.push(item);
+        continue;
+      }
+      const openBatches = getProductBatches(prod.id);
+      const fifo = allocateFifo(openBatches, item.qty, prod.cost_price, prod.sale_price);
+      for (const alloc of fifo.allocations) {
+        const bat = (db.stockBatches || []).find((b) => b.id === alloc.batch_id);
+        if (bat) bat.remaining_qty = Math.max(0, bat.remaining_qty - alloc.qty);
+      }
+      if (!openBatches.length) {
+        prod.stock = Math.max(0, prod.stock - item.qty);
+      } else {
+        syncProductFromBatches(prod);
+      }
+      prod.updated_at = now;
+      syncProductStockNotification(prod, now);
+
+      saleItems.push({
+        ...item,
+        cost_price: fifo.avgCost,
+        total_cost: fifo.totalCost,
+        batch_allocations: fifo.allocations,
+      });
+
+      db.stockMovements.unshift({
+        id: uid('mov'),
+        product_id: item.product_id,
+        type: 'sale',
+        qty: -item.qty,
+        ref_id: null, // updated below after sale id exists
+        note: 'Sale',
+        branch_id: 'main',
+        created_by: user.id,
+        created_at: now,
+      });
+    }
     const sale = {
       id: uid('sale'),
       invoice_no: `INV-${1000 + db.sales.length + 1}`,
-      items: body.items,
+      items: saleItems,
       subtotal: body.subtotal,
       discount: body.discount || 0,
       vat: body.vat || 0,
@@ -964,24 +1107,8 @@ export async function localRequest(method, url, body, config = {}) {
       created_by: user.id,
       created_at: now,
     };
-    for (const item of sale.items) {
-      const prod = db.products.find((x) => x.id === item.product_id);
-      if (prod) {
-        prod.stock = Math.max(0, prod.stock - item.qty);
-        prod.updated_at = now;
-        syncProductStockNotification(prod, now);
-      }
-      db.stockMovements.unshift({
-        id: uid('mov'),
-        product_id: item.product_id,
-        type: 'sale',
-        qty: -item.qty,
-        ref_id: sale.id,
-        note: 'Sale',
-        branch_id: 'main',
-        created_by: user.id,
-        created_at: now,
-      });
+    for (let mi = 0; mi < saleItems.length && mi < db.stockMovements.length; mi += 1) {
+      if (db.stockMovements[mi].ref_id === null) db.stockMovements[mi].ref_id = sale.id;
     }
     pushNotification({
       type: 'sale',
@@ -1125,9 +1252,35 @@ export async function localRequest(method, url, body, config = {}) {
     for (const item of purchase.items) {
       const prod = db.products.find((x) => x.id === item.product_id);
       if (prod) {
-        prod.stock += Number(item.qty);
-        if (item.cost_price) prod.cost_price = Number(item.cost_price);
+        const qtyNum = Number(item.qty) || 0;
+        const itemCost = Number(item.cost_price) || prod.cost_price;
+        const itemSale =
+          item.sale_price != null && Number(item.sale_price) > 0
+            ? Number(item.sale_price)
+            : prod.sale_price;
+        const applyToOld =
+          item.apply_sale_price_to_old !== false && body.apply_sale_price_to_old !== false;
+
+        db.stockBatches = db.stockBatches || [];
+        if (applyToOld && itemSale > 0) {
+          db.stockBatches.forEach((b) => {
+            if (b.product_id === prod.id && (b.remaining_qty || 0) > 0) {
+              b.sale_price = itemSale;
+            }
+          });
+        }
+        db.stockBatches.push({
+          id: uid('bat'),
+          product_id: prod.id,
+          purchase_id: purchase.id,
+          initial_qty: qtyNum,
+          remaining_qty: qtyNum,
+          cost_price: itemCost,
+          sale_price: itemSale,
+          created_at: now,
+        });
         if (purchase.supplier_id && !prod.supplier_id) prod.supplier_id = purchase.supplier_id;
+        syncProductFromBatches(prod);
         prod.updated_at = now;
         syncProductStockNotification(prod, now);
       }
@@ -1541,13 +1694,20 @@ export async function localRequest(method, url, body, config = {}) {
     if (type === 'stock') {
       return ok({
         type,
-        rows: db.products.map((p) => ({
-          name: p.name,
-          stock: p.stock,
-          min_stock: p.min_stock,
-          cost_value: p.stock * p.cost_price,
-          sale_value: p.stock * p.sale_price,
-        })),
+        rows: db.products.map((p) => {
+          const open = getProductBatches(p.id);
+          const cost_value = getProductStockValue(p);
+          const sale_value = open.length
+            ? open.reduce((s, b) => s + b.remaining_qty * (b.sale_price ?? p.sale_price), 0)
+            : p.stock * p.sale_price;
+          return {
+            name: p.name,
+            stock: p.stock,
+            min_stock: p.min_stock,
+            cost_value,
+            sale_value,
+          };
+        }),
       });
     }
     if (type === 'due') {

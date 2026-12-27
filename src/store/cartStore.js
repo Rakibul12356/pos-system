@@ -1,8 +1,17 @@
 import { create } from 'zustand';
+import { allocateFifo } from '@/lib/fifo';
 
-function lineTotal(item) {
-  const base = item.unit_price * item.qty;
-  return Math.max(0, base - (item.discount || 0));
+function computeItemLine(item) {
+  const batches = item.batches || [];
+  const fifo = batches.length
+    ? allocateFifo(batches, item.qty, item.cost_price, item.unit_price)
+    : null;
+  const base = fifo ? fifo.totalGross : item.unit_price * item.qty;
+  const line_total = Math.max(0, base - (item.discount || 0));
+  const total_cost = fifo ? fifo.totalCost : (item.cost_price || 0) * item.qty;
+  const cost_price = fifo ? fifo.avgCost : item.cost_price;
+  const unit_price = fifo ? fifo.avgPrice : item.unit_price;
+  return { line_total, total_cost, cost_price, unit_price };
 }
 
 export const useCartStore = create((set, get) => ({
@@ -18,6 +27,7 @@ export const useCartStore = create((set, get) => ({
     const available = Math.max(0, Number(product.stock) || 0);
     if (available <= 0) return { ok: false, reason: 'out_of_stock' };
 
+    const batches = Array.isArray(product.batches) ? product.batches : [];
     const items = [...get().items];
     const idx = items.findIndex((i) => i.product_id === product.id);
     if (idx >= 0) {
@@ -25,7 +35,7 @@ export const useCartStore = create((set, get) => ({
         return { ok: false, reason: 'max_stock' };
       }
       const nextQty = Math.min(available, items[idx].qty + qty);
-      items[idx] = { ...items[idx], qty: nextQty, max_stock: available };
+      items[idx] = { ...items[idx], qty: nextQty, max_stock: available, batches };
     } else {
       items.push({
         product_id: product.id,
@@ -34,6 +44,7 @@ export const useCartStore = create((set, get) => ({
         unit_price: product.sale_price,
         cost_price: product.cost_price,
         max_stock: available,
+        batches,
         qty: Math.min(available, qty),
         discount: 0,
       });
@@ -118,9 +129,15 @@ export const useCartStore = create((set, get) => ({
   },
 
   totals: (vatPercent = 5) => {
-    const items = get().items.map((i) => ({ ...i, line_total: lineTotal(i) }));
+    const items = get().items.map((i) => {
+      const calc = computeItemLine(i);
+      return { ...i, ...calc };
+    });
     const subtotal = items.reduce((s, i) => s + i.line_total, 0);
-    const cost = items.reduce((s, i) => s + (i.cost_price || 0) * i.qty, 0);
+    const cost = items.reduce(
+      (s, i) => s + (i.total_cost != null ? i.total_cost : (i.cost_price || 0) * i.qty),
+      0,
+    );
     const discountPercent = get().billDiscount;
     const discount = Math.round((subtotal * discountPercent) / 100);
     const afterDiscount = Math.max(0, subtotal - discount);

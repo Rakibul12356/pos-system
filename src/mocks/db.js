@@ -167,6 +167,35 @@ function ensureNotifications(stored) {
   return { notifications, changed: true };
 }
 
+function ensureStockBatches(stored) {
+  const existing = [...(stored.stockBatches || [])];
+  let changed = !Array.isArray(stored.stockBatches);
+  (stored.products || []).forEach((p) => {
+    const stock = Math.max(0, Number(p.stock) || 0);
+    if (stock <= 0) return;
+    const prodBatches = existing.filter((b) => b.product_id === p.id);
+    const batchSum = prodBatches.reduce((s, b) => s + (b.remaining_qty || 0), 0);
+    if (!prodBatches.length || batchSum !== stock) {
+      // Remove stale batches for this product and seed a clean reconciling opening batch
+      for (let i = existing.length - 1; i >= 0; i -= 1) {
+        if (existing[i].product_id === p.id) existing.splice(i, 1);
+      }
+      existing.push({
+        id: `bat_open_${p.id}`,
+        product_id: p.id,
+        purchase_id: null,
+        initial_qty: stock,
+        remaining_qty: stock,
+        cost_price: p.cost_price,
+        sale_price: p.sale_price,
+        created_at: p.created_at || new Date().toISOString(),
+      });
+      changed = true;
+    }
+  });
+  return { stockBatches: existing, changed };
+}
+
 function hydrate() {
   const stored = readStorage();
   const sessionsRaw = localStorage.getItem(`${KEY}:sessions`);
@@ -260,14 +289,16 @@ function hydrate() {
         ...next,
         sales: [...(next.sales || []), ...missingSales],
       });
+      const { stockBatches: initBatches } = ensureStockBatches(next);
       const merged = {
         ...next,
-        seedVersion: 5,
+        seedVersion: 6,
         customers: codedCustomers,
         sales: [...(next.sales || []), ...missingSales],
         expenses: [...(next.expenses || []), ...missingExpenses],
         cashbook: [...(next.cashbook || []), ...missingCashbook],
         stockMovements: [...(next.stockMovements || []), ...missingMovements],
+        stockBatches: initBatches,
         purchases: fixedPurchases,
         notifications: initNtfs,
         sessions,
@@ -287,13 +318,18 @@ function hydrate() {
       (stored.seedVersion || 1) < 5
         ? ensureNotifications(stored)
         : { notifications: stored.notifications || [], changed: false };
-    if (codesChanged || purChanged || ntfChanged || (stored.seedVersion || 1) < 5) {
+    const { stockBatches: initBatches, changed: batChanged } =
+      (stored.seedVersion || 1) < 6
+        ? ensureStockBatches(stored)
+        : { stockBatches: stored.stockBatches || [], changed: false };
+    if (codesChanged || purChanged || ntfChanged || batChanged || (stored.seedVersion || 1) < 6) {
       const updated = {
         ...stored,
-        seedVersion: 5,
+        seedVersion: 6,
         customers: codedCustomers,
         purchases: fixedPurchases,
         notifications: initNtfs,
+        stockBatches: initBatches,
         sessions,
       };
       writeStorage(updated);
