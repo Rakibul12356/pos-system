@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Search, Check, Trash2, ShoppingCart } from 'lucide-react';
+import { Search, Check, Trash2, ShoppingBag, ShoppingCart, X } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { CategoryChips } from '@/components/pos/CategoryChips';
 import { ProductGrid } from '@/components/pos/ProductGrid';
@@ -20,6 +20,7 @@ import { Modal } from '@/components/ui/Modal';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { t } from '@/config/strings';
+import { cn, formatTaka } from '@/lib/utils';
 import { useQuery } from '@tanstack/react-query';
 import api from '@/lib/axios';
 
@@ -34,6 +35,7 @@ export default function PosPage() {
   const [unknownBarcode, setUnknownBarcode] = useState('');
   const [quickProduct, setQuickProduct] = useState(null);
   const [payMethod, setPayMethod] = useState('cash');
+  const [cartOpen, setCartOpen] = useState(false);
 
   const addProduct = useCartStore((s) => s.addProduct);
   const clear = useCartStore((s) => s.clear);
@@ -124,6 +126,7 @@ export default function PosPage() {
         onSuccess: (sale) => {
           clear();
           setPayOpen(false);
+          setCartOpen(false);
           setPayMethod('cash');
           setReceipt(sale);
         },
@@ -170,16 +173,20 @@ export default function PosPage() {
         e.preventDefault();
         if (items.length && !payOpen) handlePayClick();
       }
+      if (e.key === 'Escape' && cartOpen && !payOpen) {
+        setCartOpen(false);
+        return;
+      }
       if (e.key === 'Escape' && items.length && !payOpen) clear();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items.length, payMethod, payOpen, summary.total]);
+  }, [cartOpen, items.length, payMethod, payOpen, summary.total]);
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 lg:flex-row">
-      <section className="flex min-h-0 flex-1 flex-col gap-3">
+      <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input
@@ -226,7 +233,40 @@ export default function PosPage() {
         </div>
       </section>
 
-      <aside className="flex min-h-[46vh] flex-col rounded-2xl border border-slate-200 bg-white shadow-sm lg:min-h-0 lg:w-[400px] lg:shrink-0 xl:w-[420px]">
+      {!cartOpen ? (
+        <button
+          type="button"
+          onClick={() => setCartOpen(true)}
+          aria-label="Open cart"
+          className="fixed right-0 top-1/2 z-30 flex -translate-y-1/2 flex-col overflow-hidden rounded-l-xl border border-r-0 border-brand-200 bg-white shadow-xl transition hover:brightness-95 active:scale-95 lg:hidden"
+        >
+          <span className="flex flex-col items-center gap-0.5 bg-brand-600 px-3 py-2 text-white">
+            <ShoppingBag className="h-4 w-4" />
+            <span className="whitespace-nowrap text-[11px] font-bold leading-tight">
+              {items.length} {items.length === 1 ? 'Item' : 'Items'}
+            </span>
+          </span>
+          <span className="bg-white px-2.5 py-1.5 text-center text-[11px] font-extrabold text-brand-700">
+            {formatTaka(summary.total, { bengali })}
+          </span>
+        </button>
+      ) : null}
+
+      {cartOpen ? (
+        <button
+          type="button"
+          aria-label="Close cart"
+          onClick={() => setCartOpen(false)}
+          className="fixed inset-0 z-40 bg-slate-900/45 lg:hidden"
+        />
+      ) : null}
+
+      <aside
+        className={cn(
+          'fixed inset-y-0 right-0 z-50 flex w-[92vw] max-w-[400px] flex-col bg-white shadow-2xl transition-transform duration-200 lg:static lg:z-auto lg:h-full lg:w-[350px] lg:max-w-none lg:shrink-0 lg:translate-x-0 lg:rounded-2xl lg:border lg:border-slate-200 lg:shadow-sm xl:w-[380px] 2xl:w-[420px]',
+          cartOpen ? 'translate-x-0' : 'translate-x-full',
+        )}
+      >
         <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
           <div className="flex items-center gap-2">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
@@ -239,15 +279,25 @@ export default function PosPage() {
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50"
-            disabled={!items.length}
-            onClick={clear}
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            Clear All
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-50"
+              disabled={!items.length}
+              onClick={clear}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Clear All
+            </button>
+            <button
+              type="button"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 lg:hidden"
+              onClick={() => setCartOpen(false)}
+              aria-label={t.common.close}
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         <div className="min-h-0 flex-1 px-3 py-3">

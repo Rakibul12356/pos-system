@@ -22,7 +22,7 @@ function tint(id = '') {
 export function ProductGrid({ products, isLoading, onAdd, bengali, cartQtyById = {} }) {
   if (isLoading) {
     return (
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {Array.from({ length: 8 }).map((_, i) => (
           <Skeleton key={i} className="h-56 rounded-2xl" />
         ))}
@@ -35,7 +35,7 @@ export function ProductGrid({ products, isLoading, onAdd, bengali, cartQtyById =
   }
 
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
       {products.map((p) => {
         const inCart = cartQtyById[p.id] || 0;
         const remaining = Math.max(0, p.stock - inCart);
@@ -91,7 +91,7 @@ export function ProductGrid({ products, isLoading, onAdd, bengali, cartQtyById =
               </p>
 
               <div className="mt-auto flex items-end justify-between gap-2 pt-2.5">
-                <p className="text-[15px] font-extrabold text-slate-900">
+                <p className="min-w-0 truncate text-[15px] font-extrabold text-slate-900">
                   {formatTaka(p.sale_price, { bengali })}
                   <span className="text-xs font-medium text-slate-400">/{p.unit}</span>
                 </p>
@@ -100,7 +100,7 @@ export function ProductGrid({ products, isLoading, onAdd, bengali, cartQtyById =
                   disabled={maxReached}
                   onClick={() => onAdd(p)}
                   className={cn(
-                    'flex h-9 w-9 items-center justify-center rounded-xl transition',
+                    'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition',
                     maxReached
                       ? 'cursor-not-allowed bg-slate-200 text-slate-400'
                       : 'bg-brand-500 text-white shadow-sm hover:bg-brand-600 active:scale-95',
