@@ -104,6 +104,8 @@ export const t = {
     weekSales: '7-day sales',
     monthSales: 'This month sales',
     monthProfit: 'This month profit',
+    monthExpenses: 'This month expenses',
+    monthPurchases: 'This month purchases',
     cashBalance: 'Cash on hand',
     todayExpenses: "Today's expenses",
     vsYesterday: 'vs yesterday',

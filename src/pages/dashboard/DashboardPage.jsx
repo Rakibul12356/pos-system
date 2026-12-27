@@ -22,10 +22,10 @@ import {
   Banknote,
   Boxes,
   CalendarDays,
-  CreditCard,
   Package,
   Pencil,
   Receipt,
+  ShoppingBag,
   ShoppingCart,
   TrendingUp,
   Truck,
@@ -375,18 +375,20 @@ export default function DashboardPage() {
           hint={`${num(data.supplier_due_count || 0)} suppliers with due`}
         />
         <StatCard
-          label={t.dashboard.cashBalance}
-          value={fmt(data.cash_balance)}
-          icon={CreditCard}
+          label={t.dashboard.monthPurchases}
+          value={fmt(data.month_purchases || 0)}
+          icon={ShoppingBag}
           tone="slate"
+          to="/inventory"
+          hint={`${num(data.month_purchases_count || 0)} purchases this month`}
         />
         <StatCard
-          label={t.dashboard.todayExpenses}
-          value={fmt(data.today_expenses)}
+          label={t.dashboard.monthExpenses}
+          value={fmt(data.month_expenses || 0)}
           icon={AlertTriangle}
           tone="rose"
           to="/accounting"
-          hint={`${num(data.low_stock_count)} ${t.dashboard.lowStock.toLowerCase()}`}
+          hint={`${num(data.month_expenses_count || 0)} entries this month`}
         />
       </div>
 
@@ -394,7 +396,13 @@ export default function DashboardPage() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
           { label: t.dashboard.products, value: data.products_count, icon: Boxes },
-          { label: t.dashboard.customers, value: data.customers_count, icon: Users },
+          {
+            label: t.dashboard.todayExpenses,
+            value: fmt(data.today_expenses),
+            icon: AlertTriangle,
+            money: true,
+            to: '/accounting',
+          },
           {
             label: t.dashboard.todayProfit,
             value: fmt(data.today_profit),
@@ -409,39 +417,57 @@ export default function DashboardPage() {
             money: true,
             trend: salesTrend,
           },
-        ].map((item) => (
-          <div
-            key={item.label}
-            className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm"
-          >
-            <div className="rounded-xl bg-slate-100 p-2 text-slate-600">
-              <item.icon className="h-4 w-4" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-medium text-slate-500">{item.label}</p>
-              <div className="flex items-baseline justify-between gap-2">
-                <p className="truncate text-base font-bold text-slate-900">
-                  {item.money ? item.value : num(item.value)}
-                </p>
-                {typeof item.trend === 'number' ? (
-                  <span
-                    className={cn(
-                      'shrink-0 text-[11px] font-semibold',
-                      item.trend >= 0 ? 'text-emerald-600' : 'text-rose-600',
-                    )}
-                  >
-                    {item.trend >= 0 ? '+' : '-'}
-                    {Math.abs(item.trend)}%
-                  </span>
-                ) : item.sub ? (
-                  <span className="shrink-0 text-[11px] font-medium text-slate-400">
-                    {item.sub}
-                  </span>
-                ) : null}
+        ].map((item) => {
+          const content = (
+            <>
+              <div className="rounded-xl bg-slate-100 p-2 text-slate-600">
+                <item.icon className="h-4 w-4" />
               </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-medium text-slate-500">{item.label}</p>
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="truncate text-base font-bold text-slate-900">
+                    {item.money ? item.value : num(item.value)}
+                  </p>
+                  {typeof item.trend === 'number' ? (
+                    <span
+                      className={cn(
+                        'shrink-0 text-[11px] font-semibold',
+                        item.trend >= 0 ? 'text-emerald-600' : 'text-rose-600',
+                      )}
+                    >
+                      {item.trend >= 0 ? '+' : '-'}
+                      {Math.abs(item.trend)}%
+                    </span>
+                  ) : item.sub ? (
+                    <span className="shrink-0 text-[11px] font-medium text-slate-400">
+                      {item.sub}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+            </>
+          );
+          if (item.to) {
+            return (
+              <Link
+                key={item.label}
+                to={item.to}
+                className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm transition hover:border-brand-300 hover:shadow-md"
+              >
+                {content}
+              </Link>
+            );
+          }
+          return (
+            <div
+              key={item.label}
+              className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm"
+            >
+              {content}
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* Chart + payment */}

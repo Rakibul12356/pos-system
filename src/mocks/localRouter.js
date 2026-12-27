@@ -151,6 +151,12 @@ export async function localRequest(method, url, body, config = {}) {
     const today_expenses = db.expenses
       .filter((e) => expDate(e) === today)
       .reduce((s, e) => s + e.amount, 0);
+    const monthExpenseList = db.expenses.filter((e) => expDate(e).startsWith(monthPrefix));
+    const month_expenses = monthExpenseList.reduce((s, e) => s + e.amount, 0);
+    const month_expenses_count = monthExpenseList.length;
+    const monthPurchaseList = db.purchases.filter((p) => saleDate(p).startsWith(monthPrefix));
+    const month_purchases = monthPurchaseList.reduce((s, p) => s + (p.total || 0), 0);
+    const month_purchases_count = monthPurchaseList.length;
 
     const cash_balance = db.cashbook.reduce((s, e) => {
       if (e.method && e.method !== 'cash') return s;
@@ -273,6 +279,10 @@ export async function localRequest(method, url, body, config = {}) {
       month_profit,
       month_orders,
       today_expenses,
+      month_expenses,
+      month_expenses_count,
+      month_purchases,
+      month_purchases_count,
       cash_balance,
       due_total,
       supplier_due_total,
