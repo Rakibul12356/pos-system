@@ -13,6 +13,7 @@ export const t = {
     sales: 'Sales History',
     accounting: 'Expenses & Cashbook',
     reports: 'Reports',
+    notifications: 'Notifications',
     settings: 'Settings',
   },
 

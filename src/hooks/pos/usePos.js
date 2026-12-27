@@ -20,6 +20,7 @@ export function useCompleteSale() {
       qc.invalidateQueries({ queryKey: ['sales'] });
       qc.invalidateQueries({ queryKey: ['customers'] });
       qc.invalidateQueries({ queryKey: ['cashbook'] });
+      qc.invalidateQueries({ queryKey: ['notifications'] });
     },
     onError: (err) => {
       toast.error(err.response?.data?.message || t.common.error);

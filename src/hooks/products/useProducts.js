@@ -52,6 +52,7 @@ export function useCreateProduct() {
       qc.invalidateQueries({ queryKey: ['cashbook'] });
       qc.invalidateQueries({ queryKey: ['dashboard'] });
       qc.invalidateQueries({ queryKey: ['inventory'] });
+      qc.invalidateQueries({ queryKey: ['notifications'] });
     },
     onError: (err) => toast.error(err.response?.data?.message || t.common.error),
   });
@@ -66,6 +67,7 @@ export function useUpdateProduct() {
       qc.invalidateQueries({ queryKey: productKeys.all });
       qc.invalidateQueries({ queryKey: ['dashboard'] });
       qc.invalidateQueries({ queryKey: ['reports'] });
+      qc.invalidateQueries({ queryKey: ['notifications'] });
     },
     onError: (err) => toast.error(err.response?.data?.message || t.common.error),
   });

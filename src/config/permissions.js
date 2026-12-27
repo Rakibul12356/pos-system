@@ -6,7 +6,7 @@ export const ROLES = {
 
 /**
  * Permission keys used across the app.
- * @typedef {'dashboard'|'pos'|'products'|'inventory'|'customers'|'suppliers'|'sales'|'accounting'|'reports'|'settings'|'sales.own'} Permission
+ * @typedef {'dashboard'|'pos'|'products'|'inventory'|'customers'|'suppliers'|'sales'|'accounting'|'reports'|'notifications'|'settings'|'sales.own'} Permission
  */
 
 /** @type {Record<string, Permission[]>} */
@@ -21,9 +21,10 @@ export const ROLE_PERMISSIONS = {
     'sales',
     'accounting',
     'reports',
+    'notifications',
     'settings',
   ],
-  cashier: ['pos', 'sales.own'],
+  cashier: ['pos', 'sales.own', 'notifications'],
 };
 
 /**

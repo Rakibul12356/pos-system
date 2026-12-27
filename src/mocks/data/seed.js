@@ -377,8 +377,52 @@ export function createSeedDb() {
     }
   });
 
+  // Seed notifications: stock alerts + latest sales
+  const notifications = [];
+  products
+    .filter((p) => p.active && p.stock <= p.min_stock)
+    .forEach((p) => {
+      const out = p.stock <= 0;
+      notifications.push({
+        id: uid('ntf'),
+        type: 'stock',
+        severity: out ? 'danger' : 'warning',
+        title: out ? 'Out of Stock Alert' : 'Low Stock Alert',
+        message: out
+          ? `${p.name} is out of stock (0 ${p.unit} remaining)`
+          : `${p.name} is running low (${p.stock} ${p.unit} left, min ${p.min_stock})`,
+        ref_id: p.id,
+        link: '/inventory',
+        read: false,
+        branch_id: BRANCH,
+        created_at: now,
+      });
+    });
+
+  [...sales]
+    .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
+    .slice(0, 4)
+    .forEach((s, idx) => {
+      notifications.push({
+        id: uid('ntf'),
+        type: 'sale',
+        severity: 'success',
+        title: 'New Sale Completed',
+        message: `${s.invoice_no} — ৳${(s.total / 100).toLocaleString('en-BD', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })}${s.customer_name ? ` · ${s.customer_name}` : ''}`,
+        ref_id: s.id,
+        link: '/sales',
+        read: idx >= 2,
+        branch_id: BRANCH,
+        created_by: s.created_by,
+        created_at: s.created_at,
+      });
+    });
+
   return {
-    seedVersion: 4,
+    seedVersion: 5,
     users,
     categories,
     products,
@@ -392,6 +436,7 @@ export function createSeedDb() {
     purchases,
     returns,
     cashbook,
+    notifications,
     heldBills: [],
     sessions: {},
   };

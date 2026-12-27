@@ -21,6 +21,7 @@ const SupplierDetailPage = lazy(() => import('@/pages/customers/SupplierDetailPa
 const SalesPage = lazy(() => import('@/pages/sales/SalesPage'));
 const AccountingPage = lazy(() => import('@/pages/accounting/AccountingPage'));
 const ReportsPage = lazy(() => import('@/pages/reports/ReportsPage'));
+const NotificationsPage = lazy(() => import('@/pages/notifications/NotificationsPage'));
 const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage'));
 const NotFoundPage = lazy(() => import('./NotFoundPage'));
 
@@ -152,6 +153,16 @@ export const router = createBrowserRouter(
               element={
                 <L>
                   <ReportsPage />
+                </L>
+              }
+            />
+          </Route>
+          <Route element={<RoleGuard permission="notifications" />}>
+            <Route
+              path="notifications"
+              element={
+                <L>
+                  <NotificationsPage />
                 </L>
               }
             />

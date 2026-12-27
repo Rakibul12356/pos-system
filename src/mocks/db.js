@@ -115,6 +115,58 @@ function ensureSupplierOpeningPurchases(stored) {
   return { purchases, changed };
 }
 
+function ensureNotifications(stored) {
+  if (Array.isArray(stored.notifications) && stored.notifications.length > 0) {
+    return { notifications: stored.notifications, changed: false };
+  }
+  const notifications = [];
+  const now = new Date().toISOString();
+  (stored.products || [])
+    .filter((p) => p.active && p.stock <= p.min_stock)
+    .forEach((p) => {
+      const out = p.stock <= 0;
+      notifications.push({
+        id: `ntf_stk_${p.id}`,
+        type: 'stock',
+        severity: out ? 'danger' : 'warning',
+        title: out ? 'Out of Stock Alert' : 'Low Stock Alert',
+        message: out
+          ? `${p.name} is out of stock (0 ${p.unit} remaining)`
+          : `${p.name} is running low (${p.stock} ${p.unit} left, min ${p.min_stock})`,
+        ref_id: p.id,
+        link: '/inventory',
+        read: false,
+        branch_id: 'main',
+        created_at: now,
+      });
+    });
+
+  [...(stored.sales || [])]
+    .filter((s) => s.status !== 'void')
+    .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
+    .slice(0, 4)
+    .forEach((s, idx) => {
+      notifications.push({
+        id: `ntf_sale_${s.id}`,
+        type: 'sale',
+        severity: 'success',
+        title: 'New Sale Completed',
+        message: `${s.invoice_no} — ৳${(s.total / 100).toLocaleString('en-BD', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })}${s.customer_name ? ` · ${s.customer_name}` : ''}`,
+        ref_id: s.id,
+        link: '/sales',
+        read: idx >= 2,
+        branch_id: 'main',
+        created_by: s.created_by,
+        created_at: s.created_at,
+      });
+    });
+
+  return { notifications, changed: true };
+}
+
 function hydrate() {
   const stored = readStorage();
   const sessionsRaw = localStorage.getItem(`${KEY}:sessions`);
@@ -204,15 +256,20 @@ function hydrate() {
         ...next,
         purchases: next.purchases || [],
       });
+      const { notifications: initNtfs } = ensureNotifications({
+        ...next,
+        sales: [...(next.sales || []), ...missingSales],
+      });
       const merged = {
         ...next,
-        seedVersion: 4,
+        seedVersion: 5,
         customers: codedCustomers,
         sales: [...(next.sales || []), ...missingSales],
         expenses: [...(next.expenses || []), ...missingExpenses],
         cashbook: [...(next.cashbook || []), ...missingCashbook],
         stockMovements: [...(next.stockMovements || []), ...missingMovements],
         purchases: fixedPurchases,
+        notifications: initNtfs,
         sessions,
       };
       writeStorage(merged);
@@ -226,12 +283,17 @@ function hydrate() {
       (stored.seedVersion || 1) < 4
         ? ensureSupplierOpeningPurchases(stored)
         : { purchases: stored.purchases, changed: false };
-    if (codesChanged || purChanged || (stored.seedVersion || 1) < 4) {
+    const { notifications: initNtfs, changed: ntfChanged } =
+      (stored.seedVersion || 1) < 5
+        ? ensureNotifications(stored)
+        : { notifications: stored.notifications || [], changed: false };
+    if (codesChanged || purChanged || ntfChanged || (stored.seedVersion || 1) < 5) {
       const updated = {
         ...stored,
-        seedVersion: 4,
+        seedVersion: 5,
         customers: codedCustomers,
         purchases: fixedPurchases,
+        notifications: initNtfs,
         sessions,
       };
       writeStorage(updated);

@@ -7,6 +7,7 @@ import {
   Receipt,
   Wallet,
   BarChart3,
+  Bell,
   Settings,
 } from 'lucide-react';
 
@@ -20,5 +21,6 @@ export const NAV_ITEMS = [
   { to: '/sales', labelKey: 'nav.sales', icon: Receipt, permission: 'sales' },
   { to: '/accounting', labelKey: 'nav.accounting', icon: Wallet, permission: 'accounting' },
   { to: '/reports', labelKey: 'nav.reports', icon: BarChart3, permission: 'reports' },
+  { to: '/notifications', labelKey: 'nav.notifications', icon: Bell, permission: 'notifications' },
   { to: '/settings', labelKey: 'nav.settings', icon: Settings, permission: 'settings' },
 ];

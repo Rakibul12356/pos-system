@@ -61,6 +61,66 @@ function findBarcodeConflict(barcodes, excludeId) {
   return null;
 }
 
+function formatBdtShort(paisa) {
+  return `৳${(Number(paisa || 0) / 100).toLocaleString('en-BD', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+function pushNotification(ntf) {
+  db.notifications = db.notifications || [];
+  db.notifications.unshift({
+    id: uid('ntf'),
+    read: false,
+    branch_id: 'main',
+    created_at: new Date().toISOString(),
+    ...ntf,
+  });
+  if (db.notifications.length > 200) {
+    db.notifications = db.notifications.slice(0, 200);
+  }
+}
+
+function syncProductStockNotification(prod, createdAt) {
+  if (!prod) return;
+  db.notifications = db.notifications || [];
+  if (prod.stock > prod.min_stock) {
+    db.notifications.forEach((n) => {
+      if (n.type === 'stock' && n.ref_id === prod.id && !n.read) {
+        n.read = true;
+      }
+    });
+    return;
+  }
+  const severity = prod.stock <= 0 ? 'danger' : 'warning';
+  const title = prod.stock <= 0 ? 'Out of Stock Alert' : 'Low Stock Alert';
+  const message =
+    prod.stock <= 0
+      ? `${prod.name} is out of stock (0 ${prod.unit} remaining)`
+      : `${prod.name} is running low (${prod.stock} ${prod.unit} left, min ${prod.min_stock})`;
+
+  const existing = db.notifications.find(
+    (n) => n.type === 'stock' && n.ref_id === prod.id && !n.read,
+  );
+  if (existing) {
+    existing.severity = severity;
+    existing.title = title;
+    existing.message = message;
+    existing.created_at = createdAt || new Date().toISOString();
+    return;
+  }
+  pushNotification({
+    type: 'stock',
+    severity,
+    title,
+    message,
+    ref_id: prod.id,
+    link: '/inventory',
+    created_at: createdAt || new Date().toISOString(),
+  });
+}
+
 function inRange(iso, from, to) {
   const d = dhakaDateStr(iso);
   if (from && d < from) return false;
@@ -598,6 +658,7 @@ export async function localRequest(method, url, body, config = {}) {
         id: p.id,
         updated_at: new Date().toISOString(),
       };
+      syncProductStockNotification(db.products[idx], db.products[idx].updated_at);
       persist();
       return ok(db.products[idx]);
     }
@@ -705,6 +766,10 @@ export async function localRequest(method, url, body, config = {}) {
       }
     }
 
+    if (product.active && product.stock <= product.min_stock) {
+      syncProductStockNotification(product, now);
+    }
+
     persist();
     return ok(product, 201);
   }
@@ -773,6 +838,7 @@ export async function localRequest(method, url, body, config = {}) {
           if (prod) {
             prod.stock += qty;
             prod.updated_at = now;
+            syncProductStockNotification(prod, now);
           }
           db.stockMovements.unshift({
             id: uid('mov'),
@@ -903,6 +969,7 @@ export async function localRequest(method, url, body, config = {}) {
       if (prod) {
         prod.stock = Math.max(0, prod.stock - item.qty);
         prod.updated_at = now;
+        syncProductStockNotification(prod, now);
       }
       db.stockMovements.unshift({
         id: uid('mov'),
@@ -916,6 +983,16 @@ export async function localRequest(method, url, body, config = {}) {
         created_at: now,
       });
     }
+    pushNotification({
+      type: 'sale',
+      severity: 'success',
+      title: 'New Sale Completed',
+      message: `${sale.invoice_no} — ${formatBdtShort(sale.total)}${sale.customer_name ? ` · ${sale.customer_name}` : ''}`,
+      ref_id: sale.id,
+      link: '/sales',
+      created_by: user.id,
+      created_at: now,
+    });
     if (dueAmount > 0 && body.customer_id) {
       const cus = db.customers.find((c) => c.id === body.customer_id);
       if (cus) cus.due_balance += dueAmount;
@@ -1052,6 +1129,7 @@ export async function localRequest(method, url, body, config = {}) {
         if (item.cost_price) prod.cost_price = Number(item.cost_price);
         if (purchase.supplier_id && !prod.supplier_id) prod.supplier_id = purchase.supplier_id;
         prod.updated_at = now;
+        syncProductStockNotification(prod, now);
       }
       db.stockMovements.unshift({
         id: uid('mov'),
@@ -1573,6 +1651,88 @@ export async function localRequest(method, url, body, config = {}) {
       persist();
       return ok(publicUser(db.users[idx]));
     }
+  }
+
+  // Notifications
+  const visibleNotifications = (user) => {
+    const all = db.notifications || [];
+    if (user.role === 'cashier') {
+      return all.filter((n) => n.type === 'stock' || n.created_by === user.id);
+    }
+    return all;
+  };
+
+  if (m === 'get' && path === '/notifications') {
+    const user = requireUser(headers);
+    const visible = [...visibleNotifications(user)].sort((a, b) =>
+      a.created_at < b.created_at ? 1 : -1,
+    );
+    const stats = {
+      total: visible.length,
+      unread: visible.filter((n) => !n.read).length,
+      stock: visible.filter((n) => n.type === 'stock').length,
+      sale: visible.filter((n) => n.type === 'sale').length,
+    };
+
+    const typeFilter = String(params.type || '').trim();
+    const q = String(params.q || '').trim().toLowerCase();
+    let list = visible;
+    if (typeFilter === 'unread') list = list.filter((n) => !n.read);
+    else if (typeFilter === 'stock' || typeFilter === 'sale') {
+      list = list.filter((n) => n.type === typeFilter);
+    }
+    if (q) {
+      list = list.filter(
+        (n) =>
+          (n.title || '').toLowerCase().includes(q) ||
+          (n.message || '').toLowerCase().includes(q),
+      );
+    }
+    return ok({
+      data: list,
+      unread_count: stats.unread,
+      stats,
+    });
+  }
+  if (m === 'put' && path === '/notifications/read-all') {
+    const user = requireUser(headers);
+    const ids = new Set(visibleNotifications(user).map((n) => n.id));
+    (db.notifications || []).forEach((n) => {
+      if (ids.has(n.id)) n.read = true;
+    });
+    persist();
+    return ok({ ok: true });
+  }
+  {
+    const p = match(path, '/notifications/:id/read');
+    if (m === 'put' && p) {
+      requireUser(headers);
+      const ntf = (db.notifications || []).find((n) => n.id === p.id);
+      if (!ntf) err('Not found', 404);
+      ntf.read = true;
+      persist();
+      return ok(ntf);
+    }
+  }
+  {
+    const p = match(path, '/notifications/:id');
+    if (m === 'delete' && p) {
+      requireUser(headers);
+      db.notifications = (db.notifications || []).filter((n) => n.id !== p.id);
+      persist();
+      return ok({ ok: true });
+    }
+  }
+  if (m === 'delete' && path === '/notifications') {
+    const user = requireUser(headers);
+    const ids = new Set(visibleNotifications(user).map((n) => n.id));
+    const clearAll = params.all === 'true';
+    db.notifications = (db.notifications || []).filter((n) => {
+      if (!ids.has(n.id)) return true;
+      return clearAll ? false : !n.read;
+    });
+    persist();
+    return ok({ ok: true });
   }
 
   err(`No local route for ${method.toUpperCase()} ${path}`, 404);

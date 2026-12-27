@@ -6,6 +6,7 @@ import { tKey, t } from '@/config/strings';
 import { hasPermission } from '@/config/permissions';
 import { useAuthStore } from '@/store/authStore';
 import { useLogout } from '@/hooks/auth/useAuth';
+import { useNotifications } from '@/hooks/notifications/useNotifications';
 import { useUiStore } from '@/hooks/useUiStore';
 import api from '@/lib/axios';
 import { cn } from '@/lib/utils';
@@ -21,6 +22,8 @@ export function Sidebar({ onNavigate, forceExpanded = false }) {
     queryFn: async () => (await api.get('/settings')).data,
   });
   const shopName = settingsQ.data?.shop_name || 'Dokaan Mart';
+  const notificationsQ = useNotifications();
+  const unreadCount = notificationsQ.data?.unread_count || 0;
   const isCollapsed = forceExpanded ? false : collapsed;
   const items = NAV_ITEMS.filter((item) => hasPermission(user?.role, item.permission));
 
@@ -81,7 +84,12 @@ export function Sidebar({ onNavigate, forceExpanded = false }) {
               }
             >
               <Icon className="h-5 w-5 shrink-0" />
-              {!isCollapsed ? <span className="truncate">{label}</span> : null}
+              {!isCollapsed ? <span className="flex-1 truncate">{label}</span> : null}
+              {!isCollapsed && item.to === '/notifications' && unreadCount > 0 ? (
+                <span className="rounded-full bg-rose-500 px-2 py-0.5 text-[11px] font-bold leading-none text-white">
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </span>
+              ) : null}
             </NavLink>
           );
         })}

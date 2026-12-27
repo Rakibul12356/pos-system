@@ -1,5 +1,6 @@
 import { CalendarDays, Menu, PanelLeftOpen } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { NotificationBell } from '@/components/notifications/NotificationBell';
 import { useAuthStore } from '@/store/authStore';
 import { useUiStore } from '@/hooks/useUiStore';
 import { t } from '@/config/strings';
@@ -44,6 +45,8 @@ export function Topbar({ onMenu }) {
       </div>
 
       <div className="flex items-center gap-4">
+        <NotificationBell />
+
         <div className="hidden items-center gap-1.5 text-xs font-semibold text-emerald-600 sm:flex">
           <span className="h-2 w-2 rounded-full bg-emerald-500" />
           <span>Online</span>

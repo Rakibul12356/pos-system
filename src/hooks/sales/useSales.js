@@ -29,6 +29,7 @@ export function useCreateReturn() {
       qc.invalidateQueries({ queryKey: ['customers'] });
       qc.invalidateQueries({ queryKey: ['cashbook'] });
       qc.invalidateQueries({ queryKey: ['reports'] });
+      qc.invalidateQueries({ queryKey: ['notifications'] });
     },
     onError: (err) => toast.error(err.response?.data?.message || t.common.error),
   });
