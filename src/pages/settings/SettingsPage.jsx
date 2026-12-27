@@ -225,16 +225,21 @@ export default function SettingsPage() {
       </section>
 
       <div className="space-y-4">
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="mb-4 flex items-center justify-between gap-3 border-b border-slate-100 pb-4">
-            <h2 className="text-lg font-bold text-slate-900">{t.common.category}</h2>
-            <Button onClick={() => openCategoryModal()}>
-              <Plus className="h-4 w-4" />
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5 sm:pb-4">
+            <h2 className="whitespace-nowrap text-base font-bold text-slate-900 sm:text-lg">
+              {t.common.category}
+            </h2>
+            <Button
+              className="shrink-0 whitespace-nowrap px-3 py-2 text-xs sm:px-4 sm:py-2.5 sm:text-sm"
+              onClick={() => openCategoryModal()}
+            >
+              <Plus className="h-4 w-4 shrink-0" />
               Add Category
             </Button>
           </div>
           {mainCategories.length ? (
-            <div className="flex flex-wrap gap-2.5">
+            <div className="flex flex-wrap gap-2 sm:gap-2.5">
               {mainCategories.map((cat) => {
                 const isSelected = activeCategoryId === cat.id;
                 return (
@@ -251,7 +256,7 @@ export default function SettingsPage() {
                       }
                     }}
                     className={cn(
-                      'inline-flex cursor-pointer items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition',
+                      'inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition sm:gap-2 sm:px-3.5 sm:py-2 sm:text-sm',
                       isSelected
                         ? 'border border-brand-500 bg-brand-50 text-brand-700 ring-1 ring-brand-500/20'
                         : 'border border-transparent bg-brand-50 text-brand-600 hover:border-brand-200 hover:bg-brand-100/70',
@@ -279,29 +284,32 @@ export default function SettingsPage() {
           )}
         </section>
 
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="mb-4 flex items-center justify-between gap-3 border-b border-slate-100 pb-4">
-            <div>
-              <h2 className="text-lg font-bold text-slate-900">Sub-category</h2>
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5 sm:pb-4">
+            <div className="min-w-0">
+              <h2 className="whitespace-nowrap text-base font-bold text-slate-900 sm:text-lg">
+                Sub-category
+              </h2>
               {activeCategory ? (
-                <p className="text-xs font-medium text-brand-600">{activeCategory.name}</p>
+                <p className="truncate text-xs font-medium text-brand-600">{activeCategory.name}</p>
               ) : null}
             </div>
             <Button
+              className="shrink-0 whitespace-nowrap px-3 py-2 text-xs sm:px-4 sm:py-2.5 sm:text-sm"
               disabled={!activeCategoryId}
               onClick={() => openCategoryModal({ parentId: activeCategoryId })}
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4 shrink-0" />
               Add Sub-category
             </Button>
           </div>
           {subCategories.length ? (
-            <div className="flex flex-wrap gap-2.5">
+            <div className="flex flex-wrap gap-2 sm:gap-2.5">
               {subCategories.map((sub) => (
                 <div
                   key={sub.id}
                   onDoubleClick={() => openCategoryModal({ edit: sub })}
-                  className="inline-flex items-center gap-2 rounded-lg border border-transparent bg-brand-50 px-3.5 py-2 text-sm font-medium text-brand-600 transition hover:border-brand-200"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-transparent bg-brand-50 px-3 py-1.5 text-xs font-medium text-brand-600 transition hover:border-brand-200 sm:gap-2 sm:px-3.5 sm:py-2 sm:text-sm"
                 >
                   <span>{sub.name}</span>
                   <button
