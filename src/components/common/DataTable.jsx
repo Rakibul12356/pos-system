@@ -133,7 +133,7 @@ export function DataTable({
                 className="border-t border-slate-100 bg-white hover:bg-slate-50/80"
               >
                 {row.getVisibleCells().map((cell) => (
-                  <td key={cell.id} className="px-4 py-4 align-middle text-slate-700">
+                  <td key={cell.id} className="whitespace-nowrap px-4 py-4 align-middle text-slate-700">
                     {flexRender(cell.column.columnDef.cell, cell.getContext())}
                   </td>
                 ))}

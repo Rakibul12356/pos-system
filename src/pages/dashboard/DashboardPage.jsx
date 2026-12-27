@@ -117,7 +117,7 @@ function StatCard({ label, value, icon: Icon, tone = 'emerald', hint, trend, to 
 
 function Panel({ title, action, children, className }) {
   return (
-    <section className={cn('card flex flex-col overflow-hidden', className)}>
+    <section className={cn('card flex min-w-0 flex-col overflow-hidden', className)}>
       <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
         <h2 className="text-sm font-semibold text-slate-800">{title}</h2>
         {action}
@@ -896,27 +896,59 @@ export default function DashboardPage() {
           </Link>
         }
       >
-        <div className="overflow-x-auto">
+        <div className="space-y-2.5 sm:hidden">
+          {(data.recent_sales || []).length === 0 ? (
+            <p className="text-sm text-slate-400">{t.common.empty}</p>
+          ) : (
+            (data.recent_sales || []).map((sale) => (
+              <div
+                key={sale.id}
+                className="rounded-xl border border-slate-100 bg-slate-50/60 p-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-bold text-slate-900">{sale.invoice_no}</span>
+                    <Badge tone={sale.status === 'completed' ? 'green' : 'amber'}>
+                      {sale.status}
+                    </Badge>
+                  </div>
+                  <span className="text-sm font-extrabold text-slate-900">
+                    {fmt(sale.total)}
+                  </span>
+                </div>
+                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-slate-500">
+                  <span>{formatDhaka(sale.created_at)}</span>
+                  <span>
+                    {sale.cashier_name}
+                    {sale.customer_name ? ` · ${sale.customer_name}` : ''}
+                  </span>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        <div className="hidden overflow-x-auto sm:block">
           <table className="min-w-full text-left text-sm">
             <thead>
               <tr className="text-xs uppercase tracking-wide text-slate-400">
-                <th className="pb-3 font-semibold">{t.sales.invoice}</th>
-                <th className="pb-3 font-semibold">{t.common.date}</th>
-                <th className="pb-3 font-semibold">{t.sales.cashier}</th>
-                <th className="pb-3 font-semibold">{t.pos.customer}</th>
-                <th className="pb-3 font-semibold">{t.common.total}</th>
-                <th className="pb-3 font-semibold">{t.common.status}</th>
+                <th className="whitespace-nowrap px-3 pb-3 first:pl-0 font-semibold">{t.sales.invoice}</th>
+                <th className="whitespace-nowrap px-3 pb-3 font-semibold">{t.common.date}</th>
+                <th className="whitespace-nowrap px-3 pb-3 font-semibold">{t.sales.cashier}</th>
+                <th className="whitespace-nowrap px-3 pb-3 font-semibold">{t.pos.customer}</th>
+                <th className="whitespace-nowrap px-3 pb-3 font-semibold">{t.common.total}</th>
+                <th className="whitespace-nowrap px-3 pb-3 last:pr-0 font-semibold">{t.common.status}</th>
               </tr>
             </thead>
             <tbody>
               {(data.recent_sales || []).map((sale) => (
                 <tr key={sale.id} className="border-t border-slate-100">
-                  <td className="py-3 font-semibold text-slate-800">{sale.invoice_no}</td>
-                  <td className="py-3 text-slate-500">{formatDhaka(sale.created_at)}</td>
-                  <td className="py-3 text-slate-600">{sale.cashier_name}</td>
-                  <td className="py-3 text-slate-600">{sale.customer_name || '—'}</td>
-                  <td className="py-3 font-bold text-slate-900">{fmt(sale.total)}</td>
-                  <td className="py-3">
+                  <td className="whitespace-nowrap px-3 py-3 first:pl-0 font-semibold text-slate-800">{sale.invoice_no}</td>
+                  <td className="whitespace-nowrap px-3 py-3 text-slate-500">{formatDhaka(sale.created_at)}</td>
+                  <td className="whitespace-nowrap px-3 py-3 text-slate-600">{sale.cashier_name}</td>
+                  <td className="whitespace-nowrap px-3 py-3 text-slate-600">{sale.customer_name || '—'}</td>
+                  <td className="whitespace-nowrap px-3 py-3 font-bold text-slate-900">{fmt(sale.total)}</td>
+                  <td className="whitespace-nowrap px-3 py-3 last:pr-0">
                     <Badge tone={sale.status === 'completed' ? 'green' : 'amber'}>
                       {sale.status}
                     </Badge>
