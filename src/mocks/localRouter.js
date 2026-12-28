@@ -1579,6 +1579,10 @@ export async function localRequest(method, url, body, config = {}) {
       expense_date: body.expense_date || todayDhaka(),
       reference: String(body.reference || '').trim(),
       note: String(body.note || '').trim(),
+      monthly_expense_id: body.monthly_expense_id || null,
+      billing_month: body.monthly_expense_id
+        ? String(body.billing_month || (body.expense_date || todayDhaka()).slice(0, 7))
+        : null,
       branch_id: 'main',
       created_by: user.id,
       created_at: now,
@@ -1616,6 +1620,14 @@ export async function localRequest(method, url, body, config = {}) {
         expense_date: body.expense_date ?? expDate(db.expenses[idx]),
         reference: body.reference !== undefined ? String(body.reference || '').trim() : db.expenses[idx].reference || '',
         note: body.note !== undefined ? String(body.note || '').trim() : db.expenses[idx].note || '',
+        monthly_expense_id:
+          body.monthly_expense_id !== undefined
+            ? body.monthly_expense_id || null
+            : db.expenses[idx].monthly_expense_id || null,
+        billing_month:
+          body.billing_month !== undefined
+            ? body.billing_month || null
+            : db.expenses[idx].billing_month || null,
         updated_at: new Date().toISOString(),
       };
       db.expenses[idx] = updated;
@@ -1643,6 +1655,109 @@ export async function localRequest(method, url, body, config = {}) {
       if (idx < 0) err('Not found', 404);
       db.expenses.splice(idx, 1);
       db.cashbook = db.cashbook.filter((c) => !(c.ref_id === p.id && c.category === 'expense'));
+      persist();
+      return ok({ ok: true });
+    }
+  }
+  // Monthly recurring expense templates
+  if (m === 'get' && path === '/monthly-expenses') {
+    requireUser(headers);
+    const month = String(params.month || todayDhaka().slice(0, 7)).trim();
+    db.monthlyExpenses = db.monthlyExpenses || [];
+    const list = db.monthlyExpenses.map((item) => {
+      const matched = db.expenses.filter(
+        (e) =>
+          e.monthly_expense_id === item.id &&
+          (e.billing_month || expDate(e).slice(0, 7)) === month,
+      );
+      matched.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+      const month_paid_amount = matched.reduce((s, e) => s + (e.amount || 0), 0);
+      return {
+        ...item,
+        due_day: Math.min(31, Math.max(1, Number(item.due_day) || 1)),
+        active: item.active !== false,
+        month,
+        is_paid_for_month: matched.length > 0,
+        month_paid_count: matched.length,
+        month_paid_amount,
+        last_recorded_expense: matched[0] || null,
+      };
+    });
+    list.sort((a, b) => {
+      if (a.active !== b.active) return a.active ? -1 : 1;
+      if (a.due_day !== b.due_day) return a.due_day - b.due_day;
+      return (a.created_at || '') < (b.created_at || '') ? 1 : -1;
+    });
+    return ok(list);
+  }
+  if (m === 'post' && path === '/monthly-expenses') {
+    const user = requireUser(headers);
+    db.monthlyExpenses = db.monthlyExpenses || [];
+    const now = new Date().toISOString();
+    const title = String(body.title || '').trim();
+    const category = String(body.category || '').trim();
+    const amount = Number(body.amount) || 0;
+    if (!title || !category || amount <= 0) {
+      err('Title, category and positive amount are required', 400);
+    }
+    const dueDayRaw = Number(body.due_day);
+    const due_day = Number.isFinite(dueDayRaw) ? Math.min(31, Math.max(1, Math.round(dueDayRaw))) : 1;
+    const item = {
+      id: uid('mexp'),
+      title,
+      category,
+      amount,
+      method: body.method || 'cash',
+      due_day,
+      reference: String(body.reference || '').trim(),
+      note: String(body.note || '').trim(),
+      active: body.active !== false,
+      branch_id: 'main',
+      created_by: user.id,
+      created_at: now,
+    };
+    db.monthlyExpenses.unshift(item);
+    persist();
+    return ok(item, 201);
+  }
+  {
+    const p = match(path, '/monthly-expenses/:id');
+    if (m === 'put' && p) {
+      requireUser(headers);
+      db.monthlyExpenses = db.monthlyExpenses || [];
+      const idx = db.monthlyExpenses.findIndex((x) => x.id === p.id);
+      if (idx < 0) err('Not found', 404);
+      const prev = db.monthlyExpenses[idx];
+      const title = String(body.title ?? prev.title).trim();
+      const category = String(body.category ?? prev.category).trim();
+      const amount = Number(body.amount ?? prev.amount) || 0;
+      if (!title || !category || amount <= 0) {
+        err('Title, category and positive amount are required', 400);
+      }
+      const dueDayRaw = body.due_day !== undefined ? Number(body.due_day) : prev.due_day;
+      const due_day = Number.isFinite(dueDayRaw) ? Math.min(31, Math.max(1, Math.round(dueDayRaw))) : 1;
+      const updated = {
+        ...prev,
+        title,
+        category,
+        amount,
+        method: body.method ?? prev.method ?? 'cash',
+        due_day,
+        reference: body.reference !== undefined ? String(body.reference || '').trim() : prev.reference || '',
+        note: body.note !== undefined ? String(body.note || '').trim() : prev.note || '',
+        active: body.active !== undefined ? Boolean(body.active) : prev.active !== false,
+        updated_at: new Date().toISOString(),
+      };
+      db.monthlyExpenses[idx] = updated;
+      persist();
+      return ok(updated);
+    }
+    if (m === 'delete' && p) {
+      requireUser(headers);
+      db.monthlyExpenses = db.monthlyExpenses || [];
+      const idx = db.monthlyExpenses.findIndex((x) => x.id === p.id);
+      if (idx < 0) err('Not found', 404);
+      db.monthlyExpenses.splice(idx, 1);
       persist();
       return ok({ ok: true });
     }

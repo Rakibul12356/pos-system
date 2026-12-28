@@ -8,6 +8,7 @@ import {
   Pencil,
   Plus,
   Receipt,
+  Repeat,
   Search,
   Tag,
   Trash2,
@@ -16,6 +17,16 @@ import {
 import { PageHeader } from '@/components/common/PageHeader';
 import { DataTable } from '@/components/common/DataTable';
 import { StockStatCard } from '@/components/inventory/StockStatCard';
+import { MonthlyExpenseModal } from '@/components/accounting/MonthlyExpenseModal';
+import { MonthlyExpensesTab } from '@/components/accounting/MonthlyExpensesTab';
+import {
+  PAYMENT_METHODS,
+  PRESET_CATEGORIES,
+  categoryTone,
+  defaultDateForMonth,
+  formatMonthLabel,
+  paymentMethodLabel,
+} from '@/components/accounting/expenseConstants';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -28,35 +39,6 @@ import { cn, downloadCsv, formatDhaka, formatTaka, fromPaisa, todayDhaka, toPais
 import { t } from '@/config/strings';
 import { toast } from 'react-toastify';
 
-const PRESET_CATEGORIES = [
-  'Rent',
-  'Electricity',
-  'Transport',
-  'Salary',
-  'Utilities',
-  'Maintenance',
-  'Supplies',
-  'Marketing',
-  'Packaging',
-  'Other',
-];
-
-const PAYMENT_METHODS = [
-  { value: 'cash', label: 'Cash' },
-  { value: 'bkash', label: 'bKash' },
-  { value: 'nagad', label: 'Nagad' },
-  { value: 'card', label: 'Card' },
-  { value: 'bank', label: 'Bank' },
-];
-
-const CATEGORY_TONES = ['green', 'blue', 'amber', 'slate', 'red'];
-
-function categoryTone(name = '') {
-  let hash = 0;
-  for (let i = 0; i < name.length; i += 1) hash += name.charCodeAt(i);
-  return CATEGORY_TONES[hash % CATEGORY_TONES.length];
-}
-
 function emptyForm() {
   return {
     categoryChoice: 'Rent',
@@ -66,10 +48,34 @@ function emptyForm() {
     method: 'cash',
     reference: '',
     note: '',
+    monthly_expense_id: null,
+    billing_month: null,
+    saveAsMonthly: false,
+    monthlyTitle: '',
+    monthlyDueDay: '5',
+  };
+}
+
+function formFromMonthlyTemplate(tpl, billingMonth) {
+  const isPreset = PRESET_CATEGORIES.includes(tpl.category);
+  return {
+    categoryChoice: isPreset ? tpl.category : '__custom__',
+    customCategory: isPreset ? '' : tpl.category || '',
+    amount: String(fromPaisa(tpl.amount)),
+    expense_date: defaultDateForMonth(billingMonth, tpl.due_day, todayDhaka()),
+    method: tpl.method || 'cash',
+    reference: tpl.reference || '',
+    note: tpl.note || tpl.title || '',
+    monthly_expense_id: tpl.id,
+    billing_month: billingMonth,
+    saveAsMonthly: false,
+    monthlyTitle: '',
+    monthlyDueDay: String(tpl.due_day || 5),
   };
 }
 
 export default function AccountingPage() {
+  const currentMonth = todayDhaka().slice(0, 7);
   const [tab, setTab] = useState('expenses');
 
   // Expense filters
@@ -82,10 +88,15 @@ export default function AccountingPage() {
   const expPageSize = 10;
   const debouncedQ = useDebouncedValue(q, 200);
 
-  // Add / Edit modal
+  // Add / Edit Expense modal
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyForm);
+
+  // Monthly recurring expenses
+  const [selectedMonth, setSelectedMonth] = useState(currentMonth);
+  const [monthlyModalOpen, setMonthlyModalOpen] = useState(false);
+  const [editingMonthly, setEditingMonthly] = useState(null);
 
   // Cashbook filters
   const [from, setFrom] = useState('');
@@ -116,6 +127,18 @@ export default function AccountingPage() {
       ).data,
   });
 
+  const monthlyExpensesQ = useQuery({
+    queryKey: ['monthly-expenses', selectedMonth],
+    queryFn: async () =>
+      (await api.get('/monthly-expenses', { params: { month: selectedMonth } })).data,
+  });
+
+  const currentMonthMonthlyQ = useQuery({
+    queryKey: ['monthly-expenses', currentMonth],
+    queryFn: async () =>
+      (await api.get('/monthly-expenses', { params: { month: currentMonth } })).data,
+  });
+
   const cashbookQ = useQuery({
     queryKey: ['cashbook', from, to],
     queryFn: async () =>
@@ -125,13 +148,25 @@ export default function AccountingPage() {
 
   const invalidateAll = () => {
     qc.invalidateQueries({ queryKey: ['expenses'] });
+    qc.invalidateQueries({ queryKey: ['monthly-expenses'] });
     qc.invalidateQueries({ queryKey: ['cashbook'] });
     qc.invalidateQueries({ queryKey: dashboardKeys.all });
     qc.invalidateQueries({ queryKey: ['reports'] });
   };
 
   const createExpense = useMutation({
-    mutationFn: async (payload) => (await api.post('/expenses', payload)).data,
+    mutationFn: async ({ expensePayload, monthlyPayload }) => {
+      let nextPayload = { ...expensePayload };
+      if (monthlyPayload) {
+        const createdMonthly = (await api.post('/monthly-expenses', monthlyPayload)).data;
+        nextPayload = {
+          ...nextPayload,
+          monthly_expense_id: createdMonthly.id,
+          billing_month: nextPayload.expense_date.slice(0, 7),
+        };
+      }
+      return (await api.post('/expenses', nextPayload)).data;
+    },
     onSuccess: () => {
       toast.success(t.common.success);
       invalidateAll();
@@ -152,6 +187,35 @@ export default function AccountingPage() {
 
   const deleteExpense = useMutation({
     mutationFn: async (id) => (await api.delete(`/expenses/${id}`)).data,
+    onSuccess: () => {
+      toast.success(t.common.success);
+      invalidateAll();
+    },
+    onError: (err) => toast.error(err.response?.data?.message || t.common.error),
+  });
+
+  const createMonthly = useMutation({
+    mutationFn: async (payload) => (await api.post('/monthly-expenses', payload)).data,
+    onSuccess: () => {
+      toast.success(t.common.success);
+      invalidateAll();
+      setMonthlyModalOpen(false);
+    },
+    onError: (err) => toast.error(err.response?.data?.message || t.common.error),
+  });
+
+  const updateMonthly = useMutation({
+    mutationFn: async ({ id, payload }) => (await api.put(`/monthly-expenses/${id}`, payload)).data,
+    onSuccess: () => {
+      toast.success(t.common.success);
+      invalidateAll();
+      setMonthlyModalOpen(false);
+    },
+    onError: (err) => toast.error(err.response?.data?.message || t.common.error),
+  });
+
+  const deleteMonthly = useMutation({
+    mutationFn: async (id) => (await api.delete(`/monthly-expenses/${id}`)).data,
     onSuccess: () => {
       toast.success(t.common.success);
       invalidateAll();
@@ -186,6 +250,16 @@ export default function AccountingPage() {
     return { todayTotal, monthTotal, allTotal, breakdown, top, topPct };
   }, [allExpensesQ.data]);
 
+  const activeMonthlyTemplates = useMemo(
+    () => (currentMonthMonthlyQ.data || []).filter((item) => item.active !== false),
+    [currentMonthMonthlyQ.data],
+  );
+
+  const pendingCurrentMonth = useMemo(
+    () => activeMonthlyTemplates.filter((item) => !item.is_paid_for_month),
+    [activeMonthlyTemplates],
+  );
+
   const filteredTotal = useMemo(
     () => (expensesQ.data || []).reduce((s, e) => s + e.amount, 0),
     [expensesQ.data],
@@ -199,7 +273,7 @@ export default function AccountingPage() {
     return Array.from(set);
   }, [allExpensesQ.data]);
 
-  const openModal = (item = null) => {
+  const openModal = (item = null, monthlyTemplate = null, billingMonth = currentMonth) => {
     setEditing(item);
     if (item) {
       const isPreset = PRESET_CATEGORIES.includes(item.category);
@@ -211,11 +285,52 @@ export default function AccountingPage() {
         method: item.method || 'cash',
         reference: item.reference || '',
         note: item.note || '',
+        monthly_expense_id: item.monthly_expense_id || null,
+        billing_month: item.billing_month || null,
+        saveAsMonthly: false,
+        monthlyTitle: '',
+        monthlyDueDay: '5',
       });
+    } else if (monthlyTemplate) {
+      setForm(formFromMonthlyTemplate(monthlyTemplate, billingMonth));
     } else {
       setForm(emptyForm());
     }
     setOpen(true);
+  };
+
+  const openMonthlyModal = (template = null) => {
+    setEditingMonthly(template);
+    setMonthlyModalOpen(true);
+  };
+
+  const handleSaveMonthly = (payload) => {
+    if (editingMonthly) {
+      updateMonthly.mutate({ id: editingMonthly.id, payload });
+    } else {
+      createMonthly.mutate(payload);
+    }
+  };
+
+  const handleToggleMonthlyActive = (template) => {
+    updateMonthly.mutate({
+      id: template.id,
+      payload: { active: template.active === false },
+    });
+  };
+
+  const handleTemplateQuickFill = (templateId) => {
+    if (!templateId) {
+      setForm((s) => ({
+        ...s,
+        monthly_expense_id: null,
+        billing_month: null,
+      }));
+      return;
+    }
+    const tpl = activeMonthlyTemplates.find((item) => item.id === templateId);
+    if (!tpl) return;
+    setForm(formFromMonthlyTemplate(tpl, currentMonth));
   };
 
   const handleSubmit = (e) => {
@@ -229,19 +344,39 @@ export default function AccountingPage() {
       toast.error(t.common.required);
       return;
     }
-    const payload = {
+    const expenseDate = form.expense_date || todayDhaka();
+    const expensePayload = {
       category,
       amount,
-      expense_date: form.expense_date || todayDhaka(),
+      expense_date: expenseDate,
       method: form.method || 'cash',
       reference: form.reference.trim(),
       note: form.note.trim(),
+      monthly_expense_id: form.monthly_expense_id || null,
+      billing_month: form.monthly_expense_id
+        ? form.billing_month || expenseDate.slice(0, 7)
+        : null,
     };
     if (editing) {
-      updateExpense.mutate({ id: editing.id, payload });
-    } else {
-      createExpense.mutate(payload);
+      updateExpense.mutate({ id: editing.id, payload: expensePayload });
+      return;
     }
+
+    let monthlyPayload = null;
+    if (form.saveAsMonthly && !form.monthly_expense_id) {
+      const dueDayNum = Math.min(31, Math.max(1, Math.round(Number(form.monthlyDueDay) || 1)));
+      monthlyPayload = {
+        title: form.monthlyTitle.trim() || form.note.trim() || `${category} (Monthly)`,
+        category,
+        amount,
+        due_day: dueDayNum,
+        method: form.method || 'cash',
+        reference: form.reference.trim(),
+        note: form.note.trim(),
+        active: true,
+      };
+    }
+    createExpense.mutate({ expensePayload, monthlyPayload });
   };
 
   const exportExpensesCsv = () => {
@@ -301,22 +436,30 @@ export default function AccountingPage() {
     {
       accessorKey: 'expense_date',
       header: t.common.date,
-      cell: ({ row }) => row.original.expense_date || formatDhaka(row.original.created_at, 'dd MMM yyyy'),
+      cell: ({ row }) =>
+        row.original.expense_date || formatDhaka(row.original.created_at, 'dd MMM yyyy'),
     },
     {
       accessorKey: 'category',
       header: t.accounting.category,
-      cell: ({ getValue }) => (
-        <Badge tone={categoryTone(getValue())}>{getValue()}</Badge>
+      cell: ({ row, getValue }) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge tone={categoryTone(getValue())}>{getValue()}</Badge>
+          {row.original.monthly_expense_id ? (
+            <Badge tone="blue" className="gap-1">
+              <Repeat className="h-3 w-3" />
+              Monthly
+            </Badge>
+          ) : null}
+        </div>
       ),
     },
     {
       accessorKey: 'method',
       header: t.pos.paymentMethod,
-      cell: ({ getValue }) => {
-        const label = PAYMENT_METHODS.find((m) => m.value === getValue())?.label || getValue() || 'Cash';
-        return <span className="font-medium text-slate-700">{label}</span>;
-      },
+      cell: ({ getValue }) => (
+        <span className="font-medium text-slate-700">{paymentMethodLabel(getValue())}</span>
+      ),
     },
     {
       accessorKey: 'note',
@@ -373,20 +516,14 @@ export default function AccountingPage() {
     {
       accessorKey: 'created_at',
       header: t.common.date,
-      cell: ({ getValue }) => (
-        <span className="text-slate-600">{formatDhaka(getValue())}</span>
-      ),
+      cell: ({ getValue }) => <span className="text-slate-600">{formatDhaka(getValue())}</span>,
     },
     {
       accessorKey: 'type',
       header: t.common.status,
       cell: ({ getValue }) => {
         const isIn = getValue() === 'in';
-        return (
-          <Badge tone={isIn ? 'green' : 'red'}>
-            {isIn ? 'Cash In' : 'Cash Out'}
-          </Badge>
-        );
+        return <Badge tone={isIn ? 'green' : 'red'}>{isIn ? 'Cash In' : 'Cash Out'}</Badge>;
       },
     },
     {
@@ -428,7 +565,7 @@ export default function AccountingPage() {
     <div className="space-y-5">
       <PageHeader
         title={t.accounting.title}
-        subtitle="Track all shop expenses, categories, and cashbook entries."
+        subtitle="Track all shop expenses, recurring monthly bills, and cashbook entries."
         actions={
           tab === 'expenses' ? (
             <>
@@ -445,6 +582,11 @@ export default function AccountingPage() {
                 {t.accounting.addExpense}
               </Button>
             </>
+          ) : tab === 'monthly' ? (
+            <Button onClick={() => openMonthlyModal()}>
+              <Plus className="h-4 w-4" />
+              {t.accounting.addMonthlyExpense}
+            </Button>
           ) : null
         }
       />
@@ -452,6 +594,11 @@ export default function AccountingPage() {
       <div className="flex flex-wrap gap-1 rounded-2xl border border-slate-200 bg-white p-1 shadow-sm">
         {[
           { id: 'expenses', label: t.accounting.expenses },
+          {
+            id: 'monthly',
+            label: t.accounting.monthlyExpenses,
+            badge: pendingCurrentMonth.length,
+          },
           { id: 'cashbook', label: t.accounting.cashbook },
         ].map((item) => (
           <button
@@ -459,13 +606,25 @@ export default function AccountingPage() {
             type="button"
             onClick={() => setTab(item.id)}
             className={cn(
-              'rounded-xl px-4 py-2.5 text-sm font-semibold transition',
+              'inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition',
               tab === item.id
                 ? 'bg-brand-500 text-white shadow-sm'
                 : 'text-slate-600 hover:bg-slate-50',
             )}
           >
-            {item.label}
+            <span>{item.label}</span>
+            {item.badge ? (
+              <span
+                className={cn(
+                  'rounded-full px-2 py-0.5 text-xs font-semibold',
+                  tab === item.id
+                    ? 'bg-white/20 text-white'
+                    : 'bg-amber-100 text-amber-800',
+                )}
+              >
+                {item.badge} due
+              </span>
+            ) : null}
           </button>
         ))}
       </div>
@@ -499,6 +658,42 @@ export default function AccountingPage() {
               tone="green"
             />
           </div>
+
+          {pendingCurrentMonth.length > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/70 px-4 py-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-1.5 text-sm font-semibold text-amber-900">
+                  <Repeat className="h-4 w-4 text-amber-700" />
+                  <span>
+                    {pendingCurrentMonth.length} monthly{' '}
+                    {pendingCurrentMonth.length === 1 ? 'expense' : 'expenses'} pending for{' '}
+                    {formatMonthLabel(currentMonth)}:
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {pendingCurrentMonth.slice(0, 3).map((tpl) => (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => openModal(null, tpl, currentMonth)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 shadow-sm transition hover:border-brand-300 hover:text-brand-700"
+                    >
+                      <Plus className="h-3 w-3 text-brand-600" />
+                      <span>{tpl.title}</span>
+                      <span className="text-slate-400">· {formatTaka(tpl.amount)}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <Button
+                variant="secondary"
+                className="h-8 shrink-0 border-amber-200 bg-white px-3 text-xs text-amber-900 hover:bg-amber-100/60"
+                onClick={() => setTab('monthly')}
+              >
+                Manage monthly bills
+              </Button>
+            </div>
+          ) : null}
 
           <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
             <div className="flex flex-wrap items-center gap-2">
@@ -604,6 +799,22 @@ export default function AccountingPage() {
             }}
           />
         </>
+      ) : tab === 'monthly' ? (
+        <MonthlyExpensesTab
+          items={monthlyExpensesQ.data || []}
+          isLoading={monthlyExpensesQ.isLoading}
+          isError={monthlyExpensesQ.isError}
+          onRetry={monthlyExpensesQ.refetch}
+          selectedMonth={selectedMonth}
+          onMonthChange={setSelectedMonth}
+          onAddTemplate={() => openMonthlyModal()}
+          onEditTemplate={(tpl) => openMonthlyModal(tpl)}
+          onDeleteTemplate={(id) => deleteMonthly.mutate(id)}
+          onToggleActive={handleToggleMonthlyActive}
+          onRecordExpense={(tpl) => openModal(null, tpl, selectedMonth)}
+          isDeleting={deleteMonthly.isPending}
+          isToggling={updateMonthly.isPending}
+        />
       ) : (
         <>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -692,9 +903,31 @@ export default function AccountingPage() {
       <Modal
         open={open}
         onClose={() => setOpen(false)}
-        title={editing ? 'Edit Expense' : t.accounting.addExpense}
+        title={
+          editing
+            ? 'Edit Expense'
+            : form.monthly_expense_id
+              ? `Record Monthly Expense (${formatMonthLabel(form.billing_month || currentMonth)})`
+              : t.accounting.addExpense
+        }
       >
         <form className="space-y-3" onSubmit={handleSubmit}>
+          {!editing && activeMonthlyTemplates.length > 0 && !form.saveAsMonthly ? (
+            <Select
+              label="Load from saved monthly expense (optional)"
+              value={form.monthly_expense_id || ''}
+              onChange={(e) => handleTemplateQuickFill(e.target.value)}
+            >
+              <option value="">— Enter one-time expense —</option>
+              {activeMonthlyTemplates.map((tpl) => (
+                <option key={tpl.id} value={tpl.id}>
+                  {tpl.title} · {formatTaka(tpl.amount)}
+                  {tpl.is_paid_for_month ? ' (Already recorded this month)' : ''}
+                </option>
+              ))}
+            </Select>
+          ) : null}
+
           <Select
             label={`${t.accounting.category} *`}
             value={form.categoryChoice}
@@ -764,6 +997,41 @@ export default function AccountingPage() {
             placeholder="Optional description"
           />
 
+          {!editing && !form.monthly_expense_id ? (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-slate-700">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                  checked={form.saveAsMonthly}
+                  onChange={(e) =>
+                    setForm((s) => ({ ...s, saveAsMonthly: e.target.checked }))
+                  }
+                />
+                Also save as a monthly recurring expense (e.g. rent, utility bill)
+              </label>
+
+              {form.saveAsMonthly ? (
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <Input
+                    label="Monthly Expense Name"
+                    value={form.monthlyTitle}
+                    onChange={(e) => setForm((s) => ({ ...s, monthlyTitle: e.target.value }))}
+                    placeholder={form.note || `${form.categoryChoice} (Monthly)`}
+                  />
+                  <Input
+                    label="Due Day of Month (1–31)"
+                    type="number"
+                    min="1"
+                    max="31"
+                    value={form.monthlyDueDay}
+                    onChange={(e) => setForm((s) => ({ ...s, monthlyDueDay: e.target.value }))}
+                  />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
               {t.common.cancel}
@@ -777,6 +1045,14 @@ export default function AccountingPage() {
           </div>
         </form>
       </Modal>
+
+      <MonthlyExpenseModal
+        open={monthlyModalOpen}
+        onClose={() => setMonthlyModalOpen(false)}
+        editing={editingMonthly}
+        onSave={handleSaveMonthly}
+        isPending={createMonthly.isPending || updateMonthly.isPending}
+      />
     </div>
   );
 }
