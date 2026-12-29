@@ -248,8 +248,10 @@ export const t = {
   accounting: {
     title: 'Expenses & cashbook',
     expenses: 'Expenses',
+    monthlyExpenses: 'Monthly expenses',
     cashbook: 'Cashbook',
     addExpense: 'Add expense',
+    addMonthlyExpense: 'Save monthly expense',
     category: 'Expense type',
     amount: 'Amount',
   },

@@ -1,4 +1,4 @@
-import { createSeedDb } from './data/seed';
+import { createDefaultMonthlyExpenses, createSeedDb } from './data/seed';
 import { env } from '@/config/env';
 import { todayDhaka } from '@/lib/utils';
 
@@ -196,6 +196,13 @@ function ensureStockBatches(stored) {
   return { stockBatches: existing, changed };
 }
 
+function ensureMonthlyExpenses(stored) {
+  if (Array.isArray(stored.monthlyExpenses)) {
+    return { monthlyExpenses: stored.monthlyExpenses, changed: false };
+  }
+  return { monthlyExpenses: createDefaultMonthlyExpenses(), changed: true };
+}
+
 function hydrate() {
   const stored = readStorage();
   const sessionsRaw = localStorage.getItem(`${KEY}:sessions`);
@@ -291,13 +298,15 @@ function hydrate() {
         sales: [...(next.sales || []), ...missingSales],
       });
       const { stockBatches: initBatches } = ensureStockBatches(next);
+      const { monthlyExpenses: initMonthly } = ensureMonthlyExpenses(next);
       const merged = {
         ...next,
-        seedVersion: 7,
+        seedVersion: 8,
         customers: codedCustomers,
         suppliers: codedSuppliers,
         sales: [...(next.sales || []), ...missingSales],
         expenses: [...(next.expenses || []), ...missingExpenses],
+        monthlyExpenses: initMonthly,
         cashbook: [...(next.cashbook || []), ...missingCashbook],
         stockMovements: [...(next.stockMovements || []), ...missingMovements],
         stockBatches: initBatches,
@@ -329,22 +338,28 @@ function hydrate() {
       (stored.seedVersion || 1) < 6
         ? ensureStockBatches(stored)
         : { stockBatches: stored.stockBatches || [], changed: false };
+    const { monthlyExpenses: initMonthly, changed: monthlyChanged } =
+      (stored.seedVersion || 1) < 8
+        ? ensureMonthlyExpenses(stored)
+        : { monthlyExpenses: stored.monthlyExpenses || [], changed: false };
     if (
       codesChanged ||
       supCodesChanged ||
       purChanged ||
       ntfChanged ||
       batChanged ||
-      (stored.seedVersion || 1) < 7
+      monthlyChanged ||
+      (stored.seedVersion || 1) < 8
     ) {
       const updated = {
         ...stored,
-        seedVersion: 7,
+        seedVersion: 8,
         customers: codedCustomers,
         suppliers: codedSuppliers,
         purchases: fixedPurchases,
         notifications: initNtfs,
         stockBatches: initBatches,
+        monthlyExpenses: initMonthly,
         sessions,
       };
       writeStorage(updated);

@@ -353,6 +353,8 @@ export function createSeedDb() {
     addDummyExpense('Transport', 90000 + (mAgo % 4) * 20000, 'Goods transport', monthsAgoDate(mAgo, 19, 14), 'cash', 'usr_cashier', `EXP-M${mAgo}4`);
   }
 
+  const monthlyExpenses = createDefaultMonthlyExpenses();
+
   // Opening due purchase records for seeded suppliers so Total Purchased matches Total Due
   suppliers.forEach((sup) => {
     if ((sup.payable_balance || 0) > 0) {
@@ -438,7 +440,7 @@ export function createSeedDb() {
     }));
 
   return {
-    seedVersion: 7,
+    seedVersion: 8,
     users,
     categories,
     products,
@@ -450,6 +452,7 @@ export function createSeedDb() {
     stockBatches,
     payments,
     expenses,
+    monthlyExpenses,
     purchases,
     returns,
     cashbook,
@@ -478,4 +481,66 @@ export function createSeedDb() {
       updated_at: now,
     };
   }
+}
+
+export function createDefaultMonthlyExpenses() {
+  const now = new Date().toISOString();
+  return [
+    {
+      id: 'mexp_rent',
+      title: 'Shop Monthly Rent',
+      category: 'Rent',
+      amount: 1800000,
+      method: 'bank',
+      due_day: 5,
+      reference: '',
+      note: 'Shop monthly rent',
+      active: true,
+      branch_id: 'main',
+      created_by: 'usr_admin',
+      created_at: now,
+    },
+    {
+      id: 'mexp_salary',
+      title: 'Staff Salary',
+      category: 'Salary',
+      amount: 1200000,
+      method: 'bank',
+      due_day: 5,
+      reference: '',
+      note: 'Monthly staff salary',
+      active: true,
+      branch_id: 'main',
+      created_by: 'usr_admin',
+      created_at: now,
+    },
+    {
+      id: 'mexp_electricity',
+      title: 'Electricity Bill (DESCO)',
+      category: 'Electricity',
+      amount: 450000,
+      method: 'bkash',
+      due_day: 10,
+      reference: '',
+      note: 'DESCO monthly electricity bill',
+      active: true,
+      branch_id: 'main',
+      created_by: 'usr_admin',
+      created_at: now,
+    },
+    {
+      id: 'mexp_utilities',
+      title: 'Internet & Water Bill',
+      category: 'Utilities',
+      amount: 150000,
+      method: 'bkash',
+      due_day: 15,
+      reference: '',
+      note: 'Monthly internet & water bill',
+      active: true,
+      branch_id: 'main',
+      created_by: 'usr_admin',
+      created_at: now,
+    },
+  ];
 }
