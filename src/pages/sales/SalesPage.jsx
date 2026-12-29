@@ -150,7 +150,7 @@ export default function SalesPage() {
               }}
               aria-label={t.common.search}
             />
-          </div>
+          </div>    
 
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5">
