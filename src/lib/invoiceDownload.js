@@ -66,7 +66,8 @@ export function downloadInvoice(sale, shop = {}) {
     <div class="row"><span>Subtotal</span><span>${esc(formatTaka(sale.subtotal))}</span></div>
     <div class="row"><span>Discount</span><span>${esc(formatTaka(sale.discount || 0))}</span></div>
     <div class="row"><span>VAT</span><span>${esc(formatTaka(sale.vat || 0))}</span></div>
-    <div class="row total"><span>Grand Total</span><span>${esc(formatTaka(sale.total))}</span></div>
+    <div className="row total"><span>Grand Total</span><span>${esc(formatTaka(sale.total))}</span></div>
+    ${(sale.returned_amount || 0) > 0 ? `<div class="row" style="color:#b45309"><span>Returned</span><span>-${esc(formatTaka(sale.returned_amount))}</span></div><div class="row" style="font-weight:700"><span>Net Total</span><span>${esc(formatTaka(Math.max(0, (sale.total || 0) - sale.returned_amount)))}</span></div>` : ''}
     <div class="row"><span>Paid</span><span>${esc(formatTaka(sale.paid_amount ?? sale.total))}</span></div>
     ${(sale.due_amount || 0) > 0 ? `<div class="row" style="color:#b45309;font-weight:700"><span>Due</span><span>${esc(formatTaka(sale.due_amount))}</span></div>` : ''}
     ${s.receipt_footer ? `<hr /><p class="center muted">${esc(s.receipt_footer)}</p>` : ''}

@@ -25,7 +25,10 @@ export default function CustomerDetailPage() {
 
   const salesList = data.sales || [];
   const paymentsList = data.payments || [];
-  const totalPurchased = salesList.reduce((s, x) => s + (x.total || 0), 0);
+  const totalPurchased = salesList.reduce(
+    (s, x) => s + Math.max(0, (x.total || 0) - (x.returned_amount || 0)),
+    0,
+  );
 
   const saleColumns = [
     { accessorKey: 'invoice_no', header: t.sales.invoice },

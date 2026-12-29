@@ -1,8 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   CalendarDays,
   CheckCircle2,
   Clock,
+  Eye,
+  MoreVertical,
   PauseCircle,
   Pencil,
   PlayCircle,
@@ -15,7 +19,6 @@ import {
 import { DataTable } from '@/components/common/DataTable';
 import { StockStatCard } from '@/components/inventory/StockStatCard';
 import { Badge } from '@/components/ui/Badge';
-import { Button } from '@/components/ui/Button';
 import { t } from '@/config/strings';
 import { cn, formatDhaka, formatTaka } from '@/lib/utils';
 import {
@@ -39,8 +42,37 @@ export function MonthlyExpensesTab({
   isDeleting,
   isToggling,
 }) {
+  const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [menuState, setMenuState] = useState(null);
+
+  useEffect(() => {
+    if (!menuState) return undefined;
+    const close = () => setMenuState(null);
+    const onMouseDown = (e) => {
+      if (
+        e.target.closest?.('[data-monthly-menu]') ||
+        e.target.closest?.('[data-monthly-trigger]')
+      ) {
+        return;
+      }
+      close();
+    };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') close();
+    };
+    document.addEventListener('mousedown', onMouseDown);
+    document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown);
+      document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [menuState]);
 
   const monthLabel = formatMonthLabel(selectedMonth);
 
@@ -95,7 +127,12 @@ export function MonthlyExpensesTab({
         const item = row.original;
         return (
           <div className="max-w-xs">
-            <p className="font-semibold text-slate-800">{item.title}</p>
+            <Link
+              to={`/accounting/monthly/${item.id}`}
+              className="font-semibold text-slate-800 transition hover:text-brand-600"
+            >
+              {item.title}
+            </Link>
             {item.note || item.reference ? (
               <p className="truncate text-xs text-slate-400">
                 {[item.note, item.reference ? `Ref: ${item.reference}` : ''].filter(Boolean).join(' · ')}
@@ -161,51 +198,34 @@ export function MonthlyExpensesTab({
       header: t.common.actions,
       cell: ({ row }) => {
         const item = row.original;
-        const isActive = item.active !== false;
+        const isMenuOpen = menuState?.item?.id === item.id;
         return (
-          <div className="flex flex-wrap items-center gap-1">
-            {isActive ? (
-              <Button
-                variant={item.is_paid_for_month ? 'secondary' : 'primary'}
-                className="h-8 gap-1 px-2.5 text-xs"
-                onClick={() => onRecordExpense(item)}
-              >
-                <Plus className="h-3.5 w-3.5" />
-                {item.is_paid_for_month ? 'Record Again' : 'Record'}
-              </Button>
-            ) : null}
-            <Button
-              variant="ghost"
-              className="h-8 gap-1 px-2 text-slate-600"
-              disabled={isToggling}
-              onClick={() => onToggleActive(item)}
-              title={isActive ? 'Pause monthly reminder' : 'Resume monthly reminder'}
-            >
-              {isActive ? (
-                <PauseCircle className="h-3.5 w-3.5" />
-              ) : (
-                <PlayCircle className="h-3.5 w-3.5 text-emerald-600" />
-              )}
-              {isActive ? 'Pause' : 'Resume'}
-            </Button>
-            <Button
-              variant="ghost"
-              className="h-8 gap-1 px-2 text-emerald-700"
-              onClick={() => onEditTemplate(item)}
-            >
-              <Pencil className="h-3.5 w-3.5" />
-              {t.common.edit}
-            </Button>
-            <Button
-              variant="ghost"
-              className="h-8 gap-1 px-2 text-rose-600 hover:bg-rose-50"
-              disabled={isDeleting}
-              onClick={() => onDeleteTemplate(item.id)}
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              {t.common.delete}
-            </Button>
-          </div>
+          <button
+            type="button"
+            data-monthly-trigger="true"
+            aria-label={`Actions for ${item.title}`}
+            aria-expanded={isMenuOpen}
+            onClick={(e) => {
+              if (isMenuOpen) {
+                setMenuState(null);
+                return;
+              }
+              const rect = e.currentTarget.getBoundingClientRect();
+              const openUp = window.innerHeight - rect.bottom < 220;
+              setMenuState({
+                item,
+                top: openUp ? rect.top - 6 : rect.bottom + 6,
+                right: Math.max(8, window.innerWidth - rect.right),
+                openUp,
+              });
+            }}
+            className={cn(
+              'inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700',
+              isMenuOpen && 'border-brand-400 bg-brand-50 text-brand-700',
+            )}
+          >
+            <MoreVertical className="h-4 w-4" />
+          </button>
         );
       },
     },
@@ -297,6 +317,100 @@ export function MonthlyExpensesTab({
         onRetry={onRetry}
         emptyTitle="No saved monthly expenses yet. Save rent, bills, or salaries to record them quickly each month."
       />
+
+      {menuState && typeof document !== 'undefined'
+        ? createPortal(
+            <div
+              data-monthly-menu="true"
+              style={{ top: menuState.top, right: menuState.right }}
+              className={cn(
+                'fixed z-50 w-48 overflow-hidden rounded-xl border border-slate-200 bg-white py-1.5 shadow-xl',
+                menuState.openUp && '-translate-y-full',
+              )}
+            >
+              <button
+                type="button"
+                className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
+                onClick={() => {
+                  const target = menuState.item;
+                  setMenuState(null);
+                  navigate(`/accounting/monthly/${target.id}`);
+                }}
+              >
+                <Eye className="h-3.5 w-3.5 text-slate-500" />
+                Details &amp; History
+              </button>
+
+              {menuState.item.active !== false ? (
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-xs font-semibold text-brand-700 transition hover:bg-brand-50"
+                  onClick={() => {
+                    const target = menuState.item;
+                    setMenuState(null);
+                    onRecordExpense(target);
+                  }}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {menuState.item.is_paid_for_month ? 'Record Again' : 'Record Payment'}
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                disabled={isToggling}
+                className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+                onClick={() => {
+                  const target = menuState.item;
+                  setMenuState(null);
+                  onToggleActive(target);
+                }}
+              >
+                {menuState.item.active !== false ? (
+                  <>
+                    <PauseCircle className="h-3.5 w-3.5 text-amber-600" />
+                    Pause
+                  </>
+                ) : (
+                  <>
+                    <PlayCircle className="h-3.5 w-3.5 text-emerald-600" />
+                    Resume
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50"
+                onClick={() => {
+                  const target = menuState.item;
+                  setMenuState(null);
+                  onEditTemplate(target);
+                }}
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                {t.common.edit}
+              </button>
+
+              <div className="my-1 border-t border-slate-100" />
+
+              <button
+                type="button"
+                disabled={isDeleting}
+                className="flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-xs font-semibold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50"
+                onClick={() => {
+                  const targetId = menuState.item.id;
+                  setMenuState(null);
+                  onDeleteTemplate(targetId);
+                }}
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                {t.common.delete}
+              </button>
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

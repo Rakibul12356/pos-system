@@ -197,10 +197,34 @@ function ensureStockBatches(stored) {
 }
 
 function ensureMonthlyExpenses(stored) {
-  if (Array.isArray(stored.monthlyExpenses)) {
-    return { monthlyExpenses: stored.monthlyExpenses, changed: false };
-  }
-  return { monthlyExpenses: createDefaultMonthlyExpenses(), changed: true };
+  const templates = Array.isArray(stored.monthlyExpenses)
+    ? stored.monthlyExpenses
+    : createDefaultMonthlyExpenses();
+  let changed = !Array.isArray(stored.monthlyExpenses);
+
+  const curMonth = todayDhaka().slice(0, 7);
+  const templateByCat = {
+    Rent: templates.find((t) => t.id === 'mexp_rent')?.id,
+    Salary: templates.find((t) => t.id === 'mexp_salary')?.id,
+    Electricity: templates.find((t) => t.id === 'mexp_electricity')?.id,
+  };
+
+  const expenses = (stored.expenses || []).map((e) => {
+    if (e.monthly_expense_id) return e;
+    const expMonth = (e.expense_date || dhakaDay(e.created_at)).slice(0, 7);
+    const tplId = templateByCat[e.category];
+    if (tplId && expMonth < curMonth && /^EXP-M/i.test(String(e.reference || ''))) {
+      changed = true;
+      return {
+        ...e,
+        monthly_expense_id: tplId,
+        billing_month: expMonth,
+      };
+    }
+    return e;
+  });
+
+  return { monthlyExpenses: templates, expenses, changed };
 }
 
 function hydrate() {
@@ -298,14 +322,17 @@ function hydrate() {
         sales: [...(next.sales || []), ...missingSales],
       });
       const { stockBatches: initBatches } = ensureStockBatches(next);
-      const { monthlyExpenses: initMonthly } = ensureMonthlyExpenses(next);
+      const { monthlyExpenses: initMonthly, expenses: linkedExpenses } = ensureMonthlyExpenses({
+        ...next,
+        expenses: [...(next.expenses || []), ...missingExpenses],
+      });
       const merged = {
         ...next,
-        seedVersion: 8,
+        seedVersion: 9,
         customers: codedCustomers,
         suppliers: codedSuppliers,
         sales: [...(next.sales || []), ...missingSales],
-        expenses: [...(next.expenses || []), ...missingExpenses],
+        expenses: linkedExpenses,
         monthlyExpenses: initMonthly,
         cashbook: [...(next.cashbook || []), ...missingCashbook],
         stockMovements: [...(next.stockMovements || []), ...missingMovements],
@@ -338,10 +365,18 @@ function hydrate() {
       (stored.seedVersion || 1) < 6
         ? ensureStockBatches(stored)
         : { stockBatches: stored.stockBatches || [], changed: false };
-    const { monthlyExpenses: initMonthly, changed: monthlyChanged } =
-      (stored.seedVersion || 1) < 8
+    const {
+      monthlyExpenses: initMonthly,
+      expenses: linkedExpenses,
+      changed: monthlyChanged,
+    } =
+      (stored.seedVersion || 1) < 9
         ? ensureMonthlyExpenses(stored)
-        : { monthlyExpenses: stored.monthlyExpenses || [], changed: false };
+        : {
+            monthlyExpenses: stored.monthlyExpenses || [],
+            expenses: stored.expenses || [],
+            changed: false,
+          };
     if (
       codesChanged ||
       supCodesChanged ||
@@ -349,17 +384,18 @@ function hydrate() {
       ntfChanged ||
       batChanged ||
       monthlyChanged ||
-      (stored.seedVersion || 1) < 8
+      (stored.seedVersion || 1) < 9
     ) {
       const updated = {
         ...stored,
-        seedVersion: 8,
+        seedVersion: 9,
         customers: codedCustomers,
         suppliers: codedSuppliers,
         purchases: fixedPurchases,
         notifications: initNtfs,
         stockBatches: initBatches,
         monthlyExpenses: initMonthly,
+        expenses: linkedExpenses,
         sessions,
       };
       writeStorage(updated);

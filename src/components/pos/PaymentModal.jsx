@@ -62,8 +62,16 @@ export function PaymentModal({
     return Math.max(0, toPaisa(received) - total);
   }, [received, total, method, splitMode]);
 
+  const needsCustomer =
+    method === 'due' ||
+    (!splitMode && toPaisa(received) < total) ||
+    (splitMode &&
+      (splitA.method === 'due' ||
+        splitB.method === 'due' ||
+        toPaisa(splitA.amount) + toPaisa(splitB.amount) < total));
+
   const submit = () => {
-    if ((method === 'due' || (splitMode && (splitA.method === 'due' || splitB.method === 'due'))) && !customer) {
+    if (needsCustomer && !customer) {
       return;
     }
 
@@ -101,10 +109,6 @@ export function PaymentModal({
       customer_name: customer?.name || null,
     });
   };
-
-  const needsCustomer =
-    method === 'due' ||
-    (splitMode && (splitA.method === 'due' || splitB.method === 'due'));
 
   return (
     <Modal open={open} onClose={onClose} title={t.pos.pay} wide>

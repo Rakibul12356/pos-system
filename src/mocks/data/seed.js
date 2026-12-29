@@ -305,18 +305,29 @@ export function createSeedDb() {
     }
   }
 
-  const addDummyExpense = (category, amount, note, created_at, method = 'cash', created_by = 'usr_admin', ref = '') => {
+  const addDummyExpense = (
+    category,
+    amount,
+    note,
+    created_at,
+    method = 'cash',
+    created_by = 'usr_admin',
+    ref = '',
+    extra = {},
+  ) => {
+    const expense_date = dhakaDate(created_at);
     const exp = {
       id: uid('exp'),
       category,
       amount,
       method,
-      expense_date: dhakaDate(created_at),
+      expense_date,
       reference: ref,
       note,
       branch_id: BRANCH,
       created_by,
       created_at,
+      ...extra,
     };
     expenses.push(exp);
     cashbook.push({
@@ -347,9 +358,21 @@ export function createSeedDb() {
 
   // Monthly historical expenses for months 1..11 ago
   for (let mAgo = 1; mAgo <= 11; mAgo += 1) {
-    addDummyExpense('Rent', 1800000, 'Shop monthly rent', monthsAgoDate(mAgo, 3, 10), 'bank', 'usr_admin', `EXP-M${mAgo}1`);
-    addDummyExpense('Salary', 1200000, 'Staff salary', monthsAgoDate(mAgo, 5, 11), 'bank', 'usr_admin', `EXP-M${mAgo}2`);
-    addDummyExpense('Electricity', 380000 + (mAgo % 3) * 40000, 'Utility bill', monthsAgoDate(mAgo, 12, 12), 'bkash', 'usr_admin', `EXP-M${mAgo}3`);
+    const rentAt = monthsAgoDate(mAgo, 3, 10);
+    const salaryAt = monthsAgoDate(mAgo, 5, 11);
+    const elecAt = monthsAgoDate(mAgo, 12, 12);
+    addDummyExpense('Rent', 1800000, 'Shop monthly rent', rentAt, 'bank', 'usr_admin', `EXP-M${mAgo}1`, {
+      monthly_expense_id: 'mexp_rent',
+      billing_month: dhakaDate(rentAt).slice(0, 7),
+    });
+    addDummyExpense('Salary', 1200000, 'Staff salary', salaryAt, 'bank', 'usr_admin', `EXP-M${mAgo}2`, {
+      monthly_expense_id: 'mexp_salary',
+      billing_month: dhakaDate(salaryAt).slice(0, 7),
+    });
+    addDummyExpense('Electricity', 380000 + (mAgo % 3) * 40000, 'Utility bill', elecAt, 'bkash', 'usr_admin', `EXP-M${mAgo}3`, {
+      monthly_expense_id: 'mexp_electricity',
+      billing_month: dhakaDate(elecAt).slice(0, 7),
+    });
     addDummyExpense('Transport', 90000 + (mAgo % 4) * 20000, 'Goods transport', monthsAgoDate(mAgo, 19, 14), 'cash', 'usr_cashier', `EXP-M${mAgo}4`);
   }
 
@@ -440,7 +463,7 @@ export function createSeedDb() {
     }));
 
   return {
-    seedVersion: 8,
+    seedVersion: 9,
     users,
     categories,
     products,

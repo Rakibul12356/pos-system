@@ -20,6 +20,7 @@ const SuppliersPage = lazy(() => import('@/pages/customers/SuppliersPage'));
 const SupplierDetailPage = lazy(() => import('@/pages/customers/SupplierDetailPage'));
 const SalesPage = lazy(() => import('@/pages/sales/SalesPage'));
 const AccountingPage = lazy(() => import('@/pages/accounting/AccountingPage'));
+const MonthlyExpenseDetailPage = lazy(() => import('@/pages/accounting/MonthlyExpenseDetailPage'));
 const ReportsPage = lazy(() => import('@/pages/reports/ReportsPage'));
 const NotificationsPage = lazy(() => import('@/pages/notifications/NotificationsPage'));
 const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage'));
@@ -135,6 +136,14 @@ export const router = createBrowserRouter(
               element={
                 <L>
                   <AccountingPage />
+                </L>
+              }
+            />
+            <Route
+              path="accounting/monthly/:id"
+              element={
+                <L>
+                  <MonthlyExpenseDetailPage />
                 </L>
               }
             />

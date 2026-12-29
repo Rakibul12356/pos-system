@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowDownLeft,
@@ -76,7 +77,11 @@ function formFromMonthlyTemplate(tpl, billingMonth) {
 
 export default function AccountingPage() {
   const currentMonth = todayDhaka().slice(0, 7);
-  const [tab, setTab] = useState('expenses');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const paramTab = searchParams.get('tab');
+  const [tab, setTab] = useState(() =>
+    paramTab === 'monthly' || paramTab === 'cashbook' ? paramTab : 'expenses',
+  );
 
   // Expense filters
   const [q, setQ] = useState('');
@@ -345,6 +350,9 @@ export default function AccountingPage() {
       return;
     }
     const expenseDate = form.expense_date || todayDhaka();
+    const editedMonthChanged =
+      Boolean(editing) &&
+      expenseDate.slice(0, 7) !== (editing.expense_date || '').slice(0, 7);
     const expensePayload = {
       category,
       amount,
@@ -354,7 +362,9 @@ export default function AccountingPage() {
       note: form.note.trim(),
       monthly_expense_id: form.monthly_expense_id || null,
       billing_month: form.monthly_expense_id
-        ? form.billing_month || expenseDate.slice(0, 7)
+        ? editedMonthChanged
+          ? expenseDate.slice(0, 7)
+          : form.billing_month || expenseDate.slice(0, 7)
         : null,
     };
     if (editing) {
@@ -604,7 +614,10 @@ export default function AccountingPage() {
           <button
             key={item.id}
             type="button"
-            onClick={() => setTab(item.id)}
+            onClick={() => {
+              setTab(item.id);
+              setSearchParams(item.id === 'expenses' ? {} : { tab: item.id }, { replace: true });
+            }}
             className={cn(
               'inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition',
               tab === item.id

@@ -511,7 +511,7 @@ export async function localRequest(method, url, body, config = {}) {
         .map((s) => ({
           id: s.id,
           invoice_no: s.invoice_no,
-          total: s.total,
+          total: effectiveSale(s).total,
           status: s.status,
           customer_name: s.customer_name,
           cashier_name: cashierNames[s.created_by] || '—',
@@ -1722,6 +1722,57 @@ export async function localRequest(method, url, body, config = {}) {
   }
   {
     const p = match(path, '/monthly-expenses/:id');
+    if (m === 'get' && p) {
+      requireUser(headers);
+      db.monthlyExpenses = db.monthlyExpenses || [];
+      const item = db.monthlyExpenses.find((x) => x.id === p.id);
+      if (!item) err('Not found', 404);
+      const userNames = Object.fromEntries(db.users.map((u) => [u.id, u.name]));
+      const history = db.expenses
+        .filter((e) => e.monthly_expense_id === item.id)
+        .map((e) => ({
+          ...e,
+          method: e.method || 'cash',
+          expense_date: expDate(e),
+          billing_month: e.billing_month || expDate(e).slice(0, 7),
+          created_by_name: userNames[e.created_by] || '—',
+        }))
+        .sort((a, b) => {
+          if (a.expense_date !== b.expense_date) return a.expense_date < b.expense_date ? 1 : -1;
+          return a.created_at < b.created_at ? 1 : -1;
+        });
+
+      const curMonth = todayDhaka().slice(0, 7);
+      const [curYear, curMon] = curMonth.split('-').map(Number);
+      const months = [];
+      for (let i = 0; i < 12; i += 1) {
+        const d = new Date(Date.UTC(curYear, curMon - 1 - i, 1));
+        const monthKey = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+        const entries = history.filter((e) => e.billing_month === monthKey);
+        const paid_amount = entries.reduce((s, e) => s + (e.amount || 0), 0);
+        months.push({
+          month: monthKey,
+          is_current: i === 0,
+          paid: entries.length > 0,
+          paid_amount,
+          count: entries.length,
+          last_entry: entries[0] || null,
+        });
+      }
+
+      const total_paid = history.reduce((s, e) => s + (e.amount || 0), 0);
+      const months_paid_count = months.filter((r) => r.paid).length;
+      return ok({
+        ...item,
+        due_day: Math.min(31, Math.max(1, Number(item.due_day) || 1)),
+        active: item.active !== false,
+        total_paid,
+        months_paid_count,
+        last_paid_date: history[0]?.expense_date || null,
+        months,
+        history,
+      });
+    }
     if (m === 'put' && p) {
       requireUser(headers);
       db.monthlyExpenses = db.monthlyExpenses || [];
