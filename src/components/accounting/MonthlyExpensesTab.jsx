@@ -32,7 +32,6 @@ export function MonthlyExpensesTab({
   onRetry,
   selectedMonth,
   onMonthChange,
-  onAddTemplate,
   onEditTemplate,
   onDeleteTemplate,
   onToggleActive,
@@ -242,58 +241,51 @@ export function MonthlyExpensesTab({
       </div>
 
       <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative min-w-[12rem] flex-1 basis-[14rem]">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                className="input h-10 pl-10"
-                placeholder="Search saved monthly expenses…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                aria-label={t.common.search}
-              />
-            </div>
-
-            <div className="flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3">
-              <CalendarDays className="h-4 w-4 shrink-0 text-brand-600" />
-              <input
-                type="month"
-                className="h-8 border-0 bg-transparent text-sm font-medium text-slate-700 outline-none"
-                value={selectedMonth}
-                onChange={(e) => onMonthChange(e.target.value)}
-                aria-label="Billing month"
-              />
-            </div>
-
-            <div className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
-              {[
-                { id: 'all', label: 'All' },
-                { id: 'pending', label: `Pending (${summary.pendingCount})` },
-                { id: 'paid', label: `Paid (${summary.paidCount})` },
-                { id: 'paused', label: 'Paused' },
-              ].map((pill) => (
-                <button
-                  key={pill.id}
-                  type="button"
-                  onClick={() => setStatusFilter(pill.id)}
-                  className={cn(
-                    'rounded-lg px-2.5 py-1 text-xs font-semibold transition',
-                    statusFilter === pill.id
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900',
-                  )}
-                >
-                  {pill.label}
-                </button>
-              ))}
-            </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-[12rem] flex-1 basis-[14rem]">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              className="input h-10 pl-10"
+              placeholder="Search saved monthly expenses…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label={t.common.search}
+            />
           </div>
 
-          <Button onClick={onAddTemplate} className="h-10">
-            <Plus className="h-4 w-4" />
-            {t.accounting.addMonthlyExpense}
-          </Button>
+          <div className="flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3">
+            <CalendarDays className="h-4 w-4 shrink-0 text-brand-600" />
+            <input
+              type="month"
+              className="h-8 border-0 bg-transparent text-sm font-medium text-slate-700 outline-none"
+              value={selectedMonth}
+              onChange={(e) => onMonthChange(e.target.value)}
+              aria-label="Billing month"
+            />
+          </div>
+
+          <div className="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
+            {[
+              { id: 'all', label: 'All' },
+              { id: 'pending', label: `Pending (${summary.pendingCount})` },
+              { id: 'paid', label: `Paid (${summary.paidCount})` },
+              { id: 'paused', label: 'Paused' },
+            ].map((pill) => (
+              <button
+                key={pill.id}
+                type="button"
+                onClick={() => setStatusFilter(pill.id)}
+                className={cn(
+                  'rounded-lg px-2.5 py-1 text-xs font-semibold transition',
+                  statusFilter === pill.id
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900',
+                )}
+              >
+                {pill.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 

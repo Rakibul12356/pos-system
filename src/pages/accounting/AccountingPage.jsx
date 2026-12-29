@@ -807,7 +807,6 @@ export default function AccountingPage() {
           onRetry={monthlyExpensesQ.refetch}
           selectedMonth={selectedMonth}
           onMonthChange={setSelectedMonth}
-          onAddTemplate={() => openMonthlyModal()}
           onEditTemplate={(tpl) => openMonthlyModal(tpl)}
           onDeleteTemplate={(id) => deleteMonthly.mutate(id)}
           onToggleActive={handleToggleMonthlyActive}
